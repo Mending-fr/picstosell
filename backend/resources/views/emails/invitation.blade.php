@@ -13,8 +13,8 @@
           <p style="margin:24px 0">
             <a href="{{ $url }}" style="display:inline-block;background:#303030;color:#fff;text-decoration:none;font-weight:600;font-size:14px;padding:10px 18px;border-radius:8px">Créer mon accès</a>
           </p>
-          <p style="margin:0 0 8px;font-size:13px;color:#616161;line-height:1.5">Vous choisirez votre mot de passe en ouvrant le lien. Il reste valable {{ $days }} jours et ne sert qu'une fois.</p>
-          <p style="margin:0;font-size:12px;color:#8a8a8a;word-break:break-all">{{ $url }}</p>
+          <p style="margin:0 0 8px;font-size:13px;color:#616161;line-height:1.5">Ce lien vous permet de choisir votre mot de passe. Il est valable {{ $days }} jours et ne fonctionne qu'une fois.</p>
+          <p style="margin:0;font-size:12px;color:#8a8a8a;word-break:break-all">Si le bouton ne fonctionne pas, copiez ce lien dans votre navigateur :<br>{{ $url }}</p>
         </td></tr>
       </table>
     </td></tr>

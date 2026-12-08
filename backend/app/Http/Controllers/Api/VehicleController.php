@@ -43,7 +43,7 @@ class VehicleController extends Controller
             report($e);
 
             // Le service est indisponible : on laisse saisir à la main plutôt que de bloquer.
-            return ['found' => false, 'plate' => Vehicle::normalizePlate($plate), 'data' => (object) [], 'message' => 'Recherche indisponible, complétez les informations à la main.'];
+            return ['found' => false, 'plate' => Vehicle::normalizePlate($plate), 'data' => (object) [], 'message' => 'La recherche par plaque ne répond pas. Remplissez les informations à la main.'];
         }
 
         return ['found' => $r['found'], 'plate' => Vehicle::normalizePlate($plate), 'data' => (object) $r['data'], 'demo' => $r['demo'] ?? false];
@@ -131,7 +131,7 @@ class VehicleController extends Controller
         $v = $this->vehicle($id);
         if ($published) {
             if (! $v->price) {
-                return response()->json(['message' => 'Indiquez un prix avant de mettre en ligne.', 'errors' => ['price' => ['Prix obligatoire']]], 422);
+                return response()->json(['message' => 'Indiquez un prix avant de mettre la voiture en ligne.', 'errors' => ['price' => ['Indiquez le prix.']]], 422);
             }
             $v->update(['status' => 'online', 'published_at' => $v->published_at ?? now(), 'sold_at' => null]);
         } else {

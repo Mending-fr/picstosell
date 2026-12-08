@@ -4,7 +4,7 @@
 <div class="wrap" style="padding-top:40px;display:flex;flex-wrap:wrap;gap:28px;align-items:flex-start">
 <div style="flex:999 1 520px;min-width:0;display:flex;flex-direction:column;gap:16px">
 <h1>Nous contacter</h1>
-<p class="muted" style="margin:0">Le plus rapide reste le téléphone. Sinon, écrivez-nous, on vous répond vite.</p>
+<p class="muted" style="margin:0">Le plus rapide est de nous appeler. Vous pouvez aussi nous écrire, nous vous répondons vite.</p>
 <form method="post" action="{{ route('site.lead', $g->slug) }}" style="border:1px solid var(--line);border-radius:16px;padding:24px;display:flex;flex-direction:column;gap:16px" id="cf">
 @csrf<input type="hidden" name="source" value="contact">
 <label class="sr">Site web<input name="site_web" tabindex="-1" autocomplete="off"></label>

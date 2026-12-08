@@ -68,7 +68,7 @@ async function save() {
       <span class="skel" style="height: 96px" />
     </div>
     <div v-else class="col" style="gap: 20px">
-      <div role="radiogroup" aria-label="Présentation du site" class="themes">
+      <div role="radiogroup" aria-label="Thème du site" class="themes">
         <label v-for="t in data.themes" :key="t.key" class="th" :class="{ on: selected === t.key }">
           <input v-model="selected" type="radio" name="theme" :value="t.key" class="sr-only" />
           <span class="th-top">
@@ -84,7 +84,7 @@ async function save() {
       <template v-if="cur && cur.options.length">
         <div class="col" style="gap: 4px">
           <h3 style="font-size: 15px">Réglages du thème {{ cur.name }}</h3>
-          <span class="muted" style="font-size: 13px">Un champ vide est masqué sur le site, ou remplacé par le texte par défaut quand il y en a un.</span>
+          <span class="muted" style="font-size: 13px">Un champ vide est masqué sur le site, ou remplacé par le texte par défaut s'il en existe un.</span>
         </div>
         <div class="opts">
           <template v-for="o in cur.options" :key="o.key">
@@ -105,7 +105,7 @@ async function save() {
       <p v-else-if="cur" class="muted" style="margin: 0; font-size: 14px">Ce thème n'a pas de réglage. Il reprend les coordonnées, le logo et la couleur saisis par le garage dans « Mon site ».</p>
     </div>
     <template #footer>
-      <span class="muted" style="font-size: 13px; margin-right: auto">Les visiteurs voient le changement tout de suite.</span>
+      <span class="muted" style="font-size: 13px; margin-right: auto">Le changement est visible immédiatement sur le site.</span>
       <button type="button" class="btn" @click="emit('close')">Annuler</button>
       <button type="button" class="btn btn-primary" :disabled="!cur || saving" @click="save">
         <span v-if="saving" class="spinner" aria-hidden="true" />{{ cur && data && cur.key === data.current ? 'Enregistrer les réglages' : 'Appliquer ce thème' }}

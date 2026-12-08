@@ -32,7 +32,7 @@ class ComparisonController
             'vehicle_ids.*' => 'integer',
         ]);
         $vehicleIds = Vehicle::where('garage_id', $data['garage_id'])->whereIn('id', $data['vehicle_ids'])->pluck('id')->all();
-        abort_if(! $vehicleIds, 422, 'Aucune voiture de ce garage dans la sélection');
+        abort_if(! $vehicleIds, 422, 'La sélection ne contient aucune voiture de ce garage.');
         $c = Comparison::create([
             'name' => $data['name'], 'garage_id' => $data['garage_id'],
             'ai_config_ids' => array_values(array_map('intval', $data['ai_config_ids'])),

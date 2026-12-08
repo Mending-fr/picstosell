@@ -88,7 +88,7 @@ async function handle(res: Response): Promise<Response> {
     /* réponse sans JSON */
   }
   if (res.status === 401) {
-    message = 'Votre session a expiré, reconnectez-vous.'
+    message = 'Votre session a expiré. Reconnectez-vous.'
     onUnauthorized()
   } else if (res.status === 403 && message === 'This action is unauthorized.') {
     message = "Vous n'avez pas accès à cette action."
@@ -111,7 +111,7 @@ async function send(path: string, opts: RequestOptions = {}): Promise<Response> 
     res = await fetch(BASE + path, init)
   } catch (e) {
     if ((e as Error).name === 'AbortError') throw e
-    throw new ApiError(0, 'Pas de connexion au serveur. Vérifiez votre connexion internet.')
+    throw new ApiError(0, 'Impossible de joindre le serveur. Vérifiez votre connexion internet.')
   }
   return handle(res)
 }
@@ -153,5 +153,5 @@ export async function download(path: string, fallbackName: string) {
 export function errorMessage(e: unknown): string {
   if (e instanceof ApiError) return e.message
   if (e instanceof Error && e.message) return e.message
-  return 'Une erreur est survenue.'
+  return 'Une erreur est survenue. Réessayez.'
 }

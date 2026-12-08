@@ -36,8 +36,8 @@ class InventoryController extends Controller
     public function frame(Request $request, int $id, InventoryMatcher $matcher)
     {
         $inv = $this->find($id);
-        abort_if($inv->status !== 'running', 422, 'Cet inventaire est terminé.');
-        abort_if($inv->frames()->count() >= self::MAX_FRAMES, 422, "Nombre maximum d'images atteint pour cet inventaire.");
+        abort_if($inv->status !== 'running', 422, 'Cet inventaire est terminé : vous ne pouvez plus y ajouter d\'images.');
+        abort_if($inv->frames()->count() >= self::MAX_FRAMES, 422, "Cet inventaire a atteint le nombre maximum d'images.");
         $data = $request->validate(['file' => 'required|file|image|max:15360', 'plate' => 'nullable|string|max:20']);
         $img = Imaging::fit(Imaging::load($request->file('file')->get()), 1600);
         $path = "garages/{$inv->garage_id}/inventories/{$inv->id}/".Str::uuid().'.jpg';
@@ -59,7 +59,7 @@ class InventoryController extends Controller
     public function reads(Request $request, int $id, InventoryMatcher $matcher)
     {
         $inv = $this->find($id);
-        abort_if($inv->status !== 'running', 422, 'Cet inventaire est terminé.');
+        abort_if($inv->status !== 'running', 422, 'Cet inventaire est terminé : vous ne pouvez plus le modifier.');
         $data = $request->validate([
             'plates' => 'required|array|min:1|max:200',
             'plates.*.plate' => 'required|string|max:20',

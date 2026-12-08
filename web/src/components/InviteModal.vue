@@ -92,7 +92,7 @@ function again() {
         E-mail
         <input v-model="form.email" class="f" type="email" placeholder="prenom@garage.fr" autocomplete="off" :aria-invalid="!!errors.email" />
         <span v-if="errors.email" class="err">{{ errors.email }}</span>
-        <span v-else class="hint">Laissez vide pour obtenir seulement un lien à envoyer vous-même (SMS, WhatsApp…).</span>
+        <span v-else class="hint">Facultatif. Sans e-mail, vous obtenez un lien à envoyer vous-même (SMS, WhatsApp…).</span>
       </label>
       <label class="lbl">
         <span>Prénom et nom <span class="muted" style="font-weight: 400">(facultatif)</span></span>
@@ -102,7 +102,7 @@ function again() {
 
     <div v-else class="col" style="gap: 14px">
       <p v-if="done.email && done.emailed_at" class="alert alert-ok" style="margin: 0">E-mail envoyé à {{ done.email }}.</p>
-      <p v-else-if="done.email" class="alert alert-warn" style="margin: 0">L'e-mail n'a pas pu partir. Copiez le lien ci-dessous et envoyez-le vous-même à {{ done.email }}.</p>
+      <p v-else-if="done.email" class="alert alert-warn" style="margin: 0">L'e-mail n'a pas pu être envoyé. Copiez le lien ci-dessous et envoyez-le vous-même à {{ done.email }}.</p>
       <p v-else class="muted" style="margin: 0; font-size: 13px">Envoyez ce lien à la personne. Elle choisira son adresse et son mot de passe en l'ouvrant.</p>
       <label class="lbl">
         Lien d'invitation, {{ done.role === 'super_admin' ? done.role_label : done.role_label.toLowerCase() }}{{ done.garage_name ? ` chez ${done.garage_name}` : '' }}

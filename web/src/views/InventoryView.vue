@@ -57,7 +57,7 @@ async function sold(c: InventoryCar) {
   busy.value = `v${c.id}`
   try {
     await post(`/vehicles/${c.id}/sold`)
-    toast(`${c.label} est marquée vendue.`)
+    toast(`${c.label} est marquée comme vendue.`)
     refreshSidebar()
     await load()
   } catch (e) {
@@ -100,11 +100,11 @@ async function link(p: InventoryPlate, vehicleId: string) {
     <template v-if="inv">
       <div class="stats">
         <div class="stat"><span class="n ok">{{ inv.found }}</span><span class="muted small">voitures retrouvées</span></div>
-        <div class="stat"><span class="n warn">{{ inv.missing }}</span><span class="muted small">pas vues pendant le tour</span></div>
+        <div class="stat"><span class="n warn">{{ inv.missing }}</span><span class="muted small">non vues pendant le tour</span></div>
         <div class="stat"><span class="n info">{{ inv.unknown }}</span><span class="muted small">plaques hors parc</span></div>
       </div>
       <p v-if="inv.pending_frames" class="alert alert-info" role="status" style="margin: 0">
-        Lecture en cours : encore {{ inv.pending_frames }} image{{ inv.pending_frames > 1 ? 's' : '' }}. La page se met à jour toute seule.
+        Analyse en cours : encore {{ inv.pending_frames }} image{{ inv.pending_frames > 1 ? 's' : '' }} à lire. La page se met à jour automatiquement.
       </p>
 
       <section v-if="located" class="col" style="gap: 8px" aria-labelledby="map-t">
@@ -114,8 +114,8 @@ async function link(p: InventoryPlate, vehicleId: string) {
       </section>
 
       <section class="col" style="gap: 8px" aria-labelledby="mi-t">
-        <h2 id="mi-t">Pas vues pendant le tour</h2>
-        <span class="muted small">Dans votre parc, mais aucune plaque lue. Vendue sans être marquée, chez le carrossier, ou cachée par une autre voiture ?</span>
+        <h2 id="mi-t">Non vues pendant le tour</h2>
+        <span class="muted small">Voitures de votre parc dont la plaque n'a pas été lue. Elles sont peut-être vendues sans avoir été marquées, chez le carrossier ou cachées par une autre voiture.</span>
         <div class="table-wrap">
           <table class="t">
             <tbody>
@@ -125,12 +125,12 @@ async function link(p: InventoryPlate, vehicleId: string) {
                     <img v-if="c.cover_url" :src="c.cover_url" alt="" class="thumb" />
                     <span v-else class="thumb ph" />
                     <RouterLink :to="`/vehicles/${c.id}`" class="car">{{ c.label }}</RouterLink>
-                    <span v-if="c.missed_before" class="badge-warn">Déjà pas vue au tour précédent</span>
+                    <span v-if="c.missed_before" class="badge-warn">Déjà non vue à l'inventaire précédent</span>
                   </div>
                 </td>
                 <td><span class="plate">{{ c.plate }}</span></td>
                 <td style="text-align: right">
-                  <button v-if="isManager" type="button" class="btn btn-sm" :disabled="busy === `v${c.id}`" @click="sold(c)">Marquer vendue</button>
+                  <button v-if="isManager" type="button" class="btn btn-sm" :disabled="busy === `v${c.id}`" @click="sold(c)">Marquer comme vendue</button>
                 </td>
               </tr>
             </tbody>
@@ -140,7 +140,7 @@ async function link(p: InventoryPlate, vehicleId: string) {
       </section>
 
       <section class="col" style="gap: 8px" aria-labelledby="un-t">
-        <h2 id="un-t">Vues mais pas dans le parc</h2>
+        <h2 id="un-t">Plaques hors parc</h2>
         <span class="muted small">Plaques lues qui ne correspondent à aucune voiture enregistrée. Vérifiez la photo : une plaque peut avoir été mal lue.</span>
         <div class="table-wrap">
           <table class="t">
@@ -162,14 +162,14 @@ async function link(p: InventoryPlate, vehicleId: string) {
                   </template>
                   <template v-else>
                     <button type="button" class="btn btn-sm btn-primary" @click="openAdd(p.plate)">Ajouter au parc</button>
-                    <button v-if="inv.missing_list.length" type="button" class="btn-link" @click="linkFor = p.id">C'est une voiture du parc</button>
-                    <button type="button" class="btn-link danger" :disabled="busy === `p${p.id}`" @click="setPlate(p, { dismissed: true })">Écarter</button>
+                    <button v-if="inv.missing_list.length" type="button" class="btn-link" @click="linkFor = p.id">Rattacher à une voiture du parc</button>
+                    <button type="button" class="btn-link danger" :disabled="busy === `p${p.id}`" @click="setPlate(p, { dismissed: true })">Ignorer</button>
                   </template>
                 </td>
               </tr>
             </tbody>
           </table>
-          <div v-if="!inv.unknown_list.length" class="empty">Aucune voiture inconnue sur le parking.</div>
+          <div v-if="!inv.unknown_list.length" class="empty">Aucune plaque hors parc.</div>
         </div>
       </section>
 
@@ -183,7 +183,7 @@ async function link(p: InventoryPlate, vehicleId: string) {
               <td><RouterLink v-if="p.vehicle" :to="`/vehicles/${p.vehicle.id}`" class="car">{{ p.vehicle.label }}</RouterLink></td>
               <td><span class="plate">{{ p.vehicle?.plate ?? p.plate }}</span></td>
               <td class="soft">{{ p.corrected ? `Lue « ${p.plate} », rapprochée de la plaque enregistrée` : `Vue ${p.seen} fois` }}</td>
-              <td style="text-align: right"><button type="button" class="btn-link" :disabled="busy === `p${p.id}`" @click="setPlate(p, { vehicle_id: null })">Ce n'est pas elle</button></td>
+              <td style="text-align: right"><button type="button" class="btn-link" :disabled="busy === `p${p.id}`" @click="setPlate(p, { vehicle_id: null })">Ce n'est pas cette voiture</button></td>
             </tr>
           </tbody>
         </table>

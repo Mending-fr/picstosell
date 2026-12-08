@@ -99,7 +99,7 @@ onBeforeUnmount(() => {
       <img v-if="hover.p.image_url ?? hover.p.vehicle?.cover_url" :src="(hover.p.image_url ?? hover.p.vehicle?.cover_url)!" alt="" />
       <div class="im-body">
         <span class="im-plate">{{ hover.p.vehicle?.plate ?? hover.p.plate }}</span>
-        <span class="im-label">{{ hover.p.vehicle?.label ?? 'Pas dans le parc' }}</span>
+        <span class="im-label">{{ hover.p.vehicle?.label ?? 'Hors parc' }}</span>
         <span class="im-meta">Vue {{ hover.p.seen }} fois{{ hover.p.image_url ? ' · photo du scan' : '' }}</span>
       </div>
     </div>

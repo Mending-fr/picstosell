@@ -17,12 +17,12 @@ class ResolveGarage
             $id = $request->header('X-Garage-Id');
             $garage = $id ? Garage::find($id) : null;
             if (! $garage) {
-                return response()->json(['message' => 'Choisissez un garage'], 409);
+                return response()->json(['message' => "Choisissez d'abord un garage."], 409);
             }
         } else {
             $garage = $user->garage;
             if (! $garage) {
-                return response()->json(['message' => 'Aucun garage associé à ce compte'], 403);
+                return response()->json(['message' => "Ce compte n'est rattaché à aucun garage."], 403);
             }
         }
         app()->instance('garage', $garage);

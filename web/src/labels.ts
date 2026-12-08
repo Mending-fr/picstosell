@@ -79,15 +79,15 @@ export const RENDER_STATE: Record<RenderStatus | 'none' | 'asis', { label: strin
   none: { label: 'Pas encore préparée', color: '#5A6172' },
   pending: { label: 'En préparation', color: '#00527C' },
   processing: { label: 'En préparation', color: '#00527C' },
-  to_review: { label: 'À regarder', color: '#A55A0B' },
-  approved: { label: 'OK', color: '#1E7A50' },
-  failed: { label: 'Raté, à refaire', color: '#C0392B' },
-  kept_original: { label: 'Photo du parking', color: '#5A6172' },
+  to_review: { label: 'À vérifier', color: '#A55A0B' },
+  approved: { label: 'Validée', color: '#1E7A50' },
+  failed: { label: 'Échec, à refaire', color: '#C0392B' },
+  kept_original: { label: 'Photo du parking gardée', color: '#5A6172' },
   asis: { label: 'Telle quelle', color: '#5A6172' },
 }
 
 export const LEAD_TYPES: Record<LeadType, string> = {
-  vehicle: 'Une voiture',
+  vehicle: 'Demande sur une voiture',
   trade_in: 'Reprise',
   other: 'Autre demande',
 }

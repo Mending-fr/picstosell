@@ -17,6 +17,6 @@ class RequireRole
             default => false,
         };
 
-        return $ok ? $next($request) : response()->json(['message' => "Vous n'avez pas accès à cette action"], 403);
+        return $ok ? $next($request) : response()->json(['message' => "Votre compte ne permet pas de faire cette action."], 403);
     }
 }

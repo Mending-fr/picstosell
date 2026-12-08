@@ -26,7 +26,7 @@ class PhotoController extends Controller
             'files.*.content_type' => ['required', Rule::in(['image/jpeg', 'image/png', 'image/heic', 'image/webp'])],
         ]);
         if (! Media::supportsSignedUploads()) {
-            return response()->json(['message' => 'Envoi direct indisponible, utilisez le multipart'], 501);
+            return response()->json(['message' => "L'envoi direct des photos n'est pas disponible sur ce serveur. Envoyez les photos une par une."], 501);
         }
         $uploads = [];
         foreach ($data['files'] as $f) {
@@ -48,7 +48,7 @@ class PhotoController extends Controller
             'kind' => ['required', Rule::in([...Photo::KINDS, 'auto'])],
         ]);
         if (isset($data['path']) && ! str_starts_with($data['path'], "garages/{$v->garage_id}/vehicles/{$v->id}/incoming/")) {
-            abort(422, 'Chemin invalide');
+            abort(422, "Cette photo n'a pas été envoyée pour cette voiture. Recommencez l'envoi.");
         }
         $bytes = isset($data['file']) ? $data['file']->get() : Media::get($data['path']);
         [$main, $thumb] = Imaging::prepareUpload($bytes);

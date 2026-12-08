@@ -30,13 +30,13 @@ class PriceAdvisor
         if (WebPriceEstimator::available()) {
             try {
                 $web = $this->web->estimate(array_filter($car, fn ($v) => $v !== null && $v !== ''));
-                $sources[] = ['provider' => 'web', 'label' => 'Annonces comparables (recherche web)', 'low' => $web['low'], 'high' => $web['high'], 'suggested' => $web['suggested'], 'confidence' => $web['confidence'], 'comment' => $web['comment'], 'comparables' => $web['comparables']];
+                $sources[] = ['provider' => 'web', 'label' => 'Annonces similaires sur internet', 'low' => $web['low'], 'high' => $web['high'], 'suggested' => $web['suggested'], 'confidence' => $web['confidence'], 'comment' => $web['comment'], 'comparables' => $web['comparables']];
             } catch (Throwable $e) {
                 report($e);
-                $notes[] = "La recherche d'annonces n'a pas abouti.";
+                $notes[] = "La recherche d'annonces n'a pas donné de résultat.";
             }
         } else {
-            $notes[] = "Recherche d'annonces indisponible : clé ANTHROPIC_API_KEY manquante.";
+            $notes[] = "La recherche d'annonces n'est pas configurée.";
         }
 
         $aw = null;
@@ -57,7 +57,7 @@ class PriceAdvisor
             }
         }
         if ($aw) {
-            $sources[] = ['provider' => 'autoways', 'label' => $garage->isDemo() ? 'Auto-ways (simulé, garage en démo)' : 'Auto-ways', 'price' => $aw['price']];
+            $sources[] = ['provider' => 'autoways', 'label' => $garage->isDemo() ? 'Auto-ways (prix simulé, garage de démonstration)' : 'Auto-ways', 'price' => $aw['price']];
         }
 
         $prices = array_values(array_filter([$web['low'] ?? null, $web['high'] ?? null, $aw['price'] ?? null]));

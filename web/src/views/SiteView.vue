@@ -55,7 +55,7 @@ onMounted(load)
 async function save() {
   errors.value = {}
   if (!/^#[0-9a-f]{6}$/i.test(form.brand_color)) {
-    errors.value.brand_color = 'Couleur au format #RRGGBB, par exemple #B8222A.'
+    errors.value.brand_color = 'Couleur non valide. Utilisez le format #RRGGBB, par exemple #B8222A.'
     return
   }
   saving.value = true
@@ -127,7 +127,7 @@ const preview = computed(() => online.value.slice(0, 6))
   <div v-if="garage" class="cols">
     <div class="left">
       <section class="panel look" aria-labelledby="look">
-        <h2 id="look" class="h2">L'apparence</h2>
+        <h2 id="look" class="h2">Apparence</h2>
         <span class="lbl" style="margin-bottom: -8px">Logo</span>
         <div class="row" style="gap: 12px; flex-wrap: nowrap">
           <div class="logo">
@@ -180,7 +180,7 @@ const preview = computed(() => online.value.slice(0, 6))
     </div>
 
     <aside aria-label="Aperçu" class="right">
-      <span class="muted" style="font-size: 13px; font-weight: 500">Aperçu, mis à jour pendant que vous tapez</span>
+      <span class="muted" style="font-size: 13px; font-weight: 500">Aperçu, mis à jour pendant la saisie</span>
       <div class="pv">
         <div class="pv-bar" aria-hidden="true">
           <span /><span /><span />

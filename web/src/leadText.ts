@@ -2,7 +2,7 @@
 import { LEAD_TYPES } from './labels'
 import type { Lead } from './types'
 
-export const LEAD_KIND: Record<string, string> = { vehicle: 'Une voiture', trade_in: 'Reprise', other: 'Autre demande' }
+export const LEAD_KIND: Record<string, string> = { vehicle: 'Demande sur une voiture', trade_in: 'Reprise', other: 'Autre demande' }
 
 export function leadSubject(l: Lead): string {
   if (l.vehicle) return l.vehicle.label

@@ -39,7 +39,7 @@ async function save() {
   if (!form.name.trim()) errors.value.name = 'Donnez un nom à ce réglage.'
   if (!form.model.trim()) errors.value.model = "Indiquez l'identifiant du modèle."
   const cost = Number(String(form.unit_cost_usd).replace(',', '.'))
-  if (Number.isNaN(cost) || cost < 0) errors.value.unit_cost_usd = 'Coût en dollars, par exemple 0,014.'
+  if (Number.isNaN(cost) || cost < 0) errors.value.unit_cost_usd = 'Indiquez un coût en dollars, par exemple 0,014.'
   if (Object.keys(errors.value).length) return
   saving.value = true
   const body = { ...form, name: form.name.trim(), model: form.model.trim(), unit_cost_usd: cost }
@@ -78,7 +78,7 @@ const providerLabel = (p: string) => PROVIDERS.find((x) => x.value === p)?.label
   <div class="page-head">
     <div class="col" style="gap: 4px">
       <h1>Réglages photo IA</h1>
-      <p class="lead" style="margin: 0">Chaque réglage associe un fournisseur, un modèle, une méthode et une consigne. On l'attribue ensuite à un garage.</p>
+      <p class="lead" style="margin: 0">Chaque réglage associe un fournisseur, un modèle IA, une méthode et une consigne. Il s'attribue ensuite à un garage depuis la vue d'ensemble.</p>
     </div>
     <button type="button" class="btn btn-primary" @click="edit(null)">Nouveau réglage</button>
   </div>

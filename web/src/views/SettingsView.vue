@@ -73,8 +73,8 @@ async function removeUser(u: User) {
 function userMenu(u: User): MenuItem[] {
   return [
     u.role === 'manager'
-      ? { label: 'Passer photographe', action: () => setRole(u, 'photographer') }
-      : { label: 'Passer gérant', action: () => setRole(u, 'manager') },
+      ? { label: 'Passer en photographe', action: () => setRole(u, 'photographer') }
+      : { label: 'Passer en gérant', action: () => setRole(u, 'manager') },
     { label: "Retirer l'accès", action: () => removeUser(u), danger: true },
   ]
 }
@@ -180,14 +180,14 @@ onMounted(() => {
         <input type="checkbox" :checked="garage.settings.hide_plate" @change="setSetting('hide_plate', ($event.target as HTMLInputElement).checked)" />
         <span class="col" style="gap: 2px">
           <span style="font-weight: 500">Cacher la plaque sur les photos mises en ligne</span>
-          <span class="muted" style="font-size: 13px">L'IA repère la plaque sur chaque photo publiée et la couvre d'une plaque à votre nom ou à votre logo. Vérifiez-le sur les premières photos.</span>
+          <span class="muted" style="font-size: 13px">L'IA repère la plaque sur chaque photo publiée et la couvre d'une plaque à votre nom ou à votre logo. Vérifiez le résultat sur les premières photos.</span>
         </span>
       </label>
       <label class="check">
         <input type="checkbox" :checked="garage.settings.add_logo" @change="setSetting('add_logo', ($event.target as HTMLInputElement).checked)" />
         <span class="col" style="gap: 2px">
           <span style="font-weight: 500">Ajouter le logo du garage sur les photos</span>
-          <span class="muted" style="font-size: 13px">En bas à droite, discret. Le logo se règle dans la page Site.</span>
+          <span class="muted" style="font-size: 13px">Discret, en bas à droite. Le logo se change dans la page Site.</span>
         </span>
       </label>
       <label class="check">
@@ -213,12 +213,12 @@ onMounted(() => {
   <!-- Documents -->
   <section v-if="tab === 'docs'" class="card" aria-label="Documents">
     <template v-if="garage">
-      <p class="muted" style="margin: 0; font-size: 13px">Affiche prix, étiquette CO2 et fiche offre reprennent ces informations. Elles s'impriment depuis la fiche de chaque voiture.</p>
+      <p class="muted" style="margin: 0; font-size: 13px">Ces informations apparaissent sur l'affiche prix, l'étiquette CO2 et la fiche offre. Ces documents s'impriment depuis la fiche de chaque voiture.</p>
       <div class="docs-grid">
         <label class="lbl">
           En-tête (en haut à gauche)
           <textarea class="f" rows="5" :value="garage.settings.doc_header ?? ''" :placeholder="`${garage.name.toUpperCase()}\nPrénom NOM\nAgent Renault\nAdresse\nCode postal VILLE`" @change="setSetting('doc_header', ($event.target as HTMLTextAreaElement).value.trim() || null)" />
-          <span class="muted" style="font-weight: 400; font-size: 12px">Une ligne par information. La première s'écrit en gras. Le téléphone et le logo de la page Site sont ajoutés tout seuls.</span>
+          <span class="muted" style="font-weight: 400; font-size: 12px">Une ligne par information. La première s'écrit en gras. Le téléphone et le logo de la page Site sont ajoutés automatiquement.</span>
         </label>
         <div class="col" style="gap: 12px">
           <label class="lbl">Bandeau du bas<input class="f" :value="garage.settings.doc_footer ?? ''" placeholder="Ex. Renault Occasions" @change="setSetting('doc_footer', ($event.target as HTMLInputElement).value.trim() || null)" /></label>
@@ -258,7 +258,7 @@ onMounted(() => {
         <div class="bar" role="progressbar" :aria-valuenow="usagePct" aria-valuemin="0" aria-valuemax="100" aria-label="Voitures utilisées ce mois">
           <div :style="{ width: usagePct + '%', background: usagePct >= 100 ? '#A55A0B' : '#005BD3' }" />
         </div>
-        <span class="muted" style="font-size: 13px">{{ usage.renders }} photo{{ usage.renders > 1 ? 's' : '' }} de showroom préparée{{ usage.renders > 1 ? 's' : '' }} ce mois-ci.</span>
+        <span class="muted" style="font-size: 13px">{{ usage.renders }} photo{{ usage.renders > 1 ? 's' : '' }} showroom préparée{{ usage.renders > 1 ? 's' : '' }} ce mois-ci.</span>
       </div>
       <div class="col">
         <span class="muted" style="font-size: 13px; font-weight: 500; padding-bottom: 6px">En plus ce mois-ci</span>

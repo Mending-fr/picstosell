@@ -32,7 +32,7 @@ const time = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString('fr
     <div class="page-head">
       <div class="col" style="gap: 2px">
         <h1>Inventaires du parc</h1>
-        <span class="muted" style="font-size: 13px">Faits avec l'appli mobile : on marche dans le parc, l'appli lit les plaques et les compare à vos voitures.</span>
+        <span class="muted" style="font-size: 13px">Faits avec l'appli mobile : vous faites le tour du parking, l'appli lit les plaques et les compare aux voitures de votre parc.</span>
       </div>
     </div>
 
@@ -41,7 +41,7 @@ const time = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString('fr
     <div class="table-wrap">
       <table class="t">
         <thead>
-          <tr><th>Date</th><th>Fait par</th><th class="r">Retrouvées</th><th class="r">Pas vues</th><th class="r">Hors parc</th><th class="r hide-s">Images</th></tr>
+          <tr><th>Date</th><th>Fait par</th><th class="r">Retrouvées</th><th class="r">Non vues</th><th class="r">Hors parc</th><th class="r hide-s">Images</th></tr>
         </thead>
         <tbody>
           <template v-if="!list && !error">

@@ -8,7 +8,7 @@ export const ROLE_LABEL: Record<Role, string> = {
 }
 
 export const ROLE_HELP: Record<Role, string> = {
-  super_admin: "Toute l'espace Mending et tous les garages.",
+  super_admin: "Accès à tout l'espace Mending et à tous les garages.",
   manager: 'Tout faire dans le garage : voitures, prix, site, demandes, équipe.',
   photographer: "Ajouter des voitures et prendre les photos avec l'appli.",
 }

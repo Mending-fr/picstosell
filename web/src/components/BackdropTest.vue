@@ -133,14 +133,14 @@ const viewerItems = computed(() => {
         <button v-if="result.url && !pending" type="button" class="zoom" aria-label="Voir en grand" @click="viewer = viewerItems.length - 1">
           <img :src="result.url" :alt="`Dans le décor ${decorName}`" />
         </button>
-        <div v-else-if="pending" class="wait"><span class="spinner" aria-hidden="true" /> Préparation, environ une minute…</div>
+        <div v-else-if="pending" class="wait"><span class="spinner" aria-hidden="true" /> En préparation (environ une minute)…</div>
         <div v-else class="wait ko">L'essai a échoué{{ result.error ? ` : ${result.error}` : '' }}.</div>
         <figcaption>
           Dans le décor « {{ decorName }} »<template v-if="result.cost_usd && !pending"> · {{ result.cost_usd }} $</template>
         </figcaption>
       </figure>
     </div>
-    <span class="muted small">Un essai passe par l'IA comme une vraie photo. Il n'est ajouté à aucune voiture.</span>
+    <span class="muted small">L'essai est traité par l'IA comme une vraie photo. Le résultat n'est ajouté à aucune voiture.</span>
     <ImageViewer v-if="viewer !== null" :items="viewerItems" :start="viewer" @close="viewer = null" />
   </div>
 </template>

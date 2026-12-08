@@ -136,7 +136,7 @@ async function action(v: Vehicle) {
 }
 
 function exportCsv() {
-  const head = ['Plaque', 'Marque', 'Modèle', 'Version', 'Prix', 'Kilométrage', 'Jours en stock', 'Demandes', 'Étape']
+  const head = ['Plaque', 'Marque', 'Modèle', 'Version', 'Prix', 'Kilométrage', 'Jours au parc', 'Demandes', 'Étape']
   const lines = rows.value.map((v) =>
     [v.plate, v.make, v.model, v.version, v.price, v.mileage, v.days_in_stock, v.leads_count, STATUS[v.status].label]
       .map((x) => `"${String(x ?? '').replace(/"/g, '""')}"`)
@@ -187,7 +187,7 @@ function exportCsv() {
           <th>Énergie</th>
           <th class="r">Km</th>
           <th class="r">Prix</th>
-          <th>En stock</th>
+          <th>Au parc depuis</th>
           <th>Demandes</th>
           <th>Étape</th>
           <th><span class="sr-only">Action</span></th>
@@ -231,7 +231,7 @@ function exportCsv() {
         <button type="button" class="btn" @click="q = ''">Effacer la recherche</button>
       </template>
       <template v-else-if="all.length === 0">
-        <strong>Votre stock est vide</strong>
+        <strong>Votre parc est vide</strong>
         <span>Ajoutez votre première voiture avec sa plaque.</span>
         <button type="button" class="btn btn-primary" @click="openAdd">Ajouter une voiture</button>
       </template>
@@ -241,7 +241,7 @@ function exportCsv() {
   <div v-if="all && rows.length" class="foot">
     <span>
       {{ shown.length }} {{ shown.length > 1 ? 'voitures' : 'voiture' }} sur {{ rows.length }}
-      <span class="sep">·</span> en ambre, en stock depuis plus de 45 jours : le prix est peut-être à revoir
+      <span class="sep">·</span> en orange : au parc depuis plus de 45 jours, le prix est peut-être à revoir
     </span>
     <span v-if="pages > 1" class="pager">
       <button type="button" class="btn-link" :disabled="page <= 1" @click="page--">‹ Précédentes</button>

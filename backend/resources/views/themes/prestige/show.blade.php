@@ -138,7 +138,7 @@ $car = $v;
 <form method="get" action="{{ route('site.contact', $g->slug) }}" style="background:var(--night);color:#fff;border-radius:20px;padding:22px;display:flex;flex-direction:column;gap:10px">
 <input type="hidden" name="sujet" value="reprise">
 <span style="font-size:16px;font-weight:600">Une voiture à faire reprendre ?</span>
-<span style="font-size:14px;color:#C9CDD4;line-height:1.5">Donnez la plaque, on vous fait une offre. Le montant se déduit du prix.</span>
+<span style="font-size:14px;color:#C9CDD4;line-height:1.5">Indiquez la plaque, nous vous faisons une offre. Le montant est déduit du prix de votre prochaine voiture.</span>
 <div style="display:flex;gap:8px"><input class="input" name="plaque" placeholder="AB-123-CD" aria-label="Plaque de votre voiture" style="min-height:46px;font-family:ui-monospace,monospace;letter-spacing:.06em;text-transform:uppercase;border:0"><button type="submit" class="btn" style="min-height:46px">Estimer</button></div>
 </form>
 </aside>

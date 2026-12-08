@@ -17,7 +17,7 @@ const active = ref(0)
 const root = ref<HTMLElement | null>(null)
 const search = ref<HTMLInputElement | null>(null)
 
-const DEMO_HINT = "La recherche par plaque renvoie des données d'exemple. Les photos passent par la vraie IA."
+const DEMO_HINT = "Garage de démonstration : la recherche par plaque renvoie des données fictives. Les photos sont bien traitées par l'IA."
 
 const items = computed(() => {
   const s = q.value.trim().toLowerCase()

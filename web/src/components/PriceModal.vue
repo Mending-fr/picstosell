@@ -11,7 +11,7 @@ import type { Vehicle } from '../types'
 const props = defineProps<{ vehicle?: Vehicle | null }>()
 const emit = defineEmits<{ close: []; changed: [v: Vehicle] }>()
 
-const STEPS = ['La voiture', 'Que faire', 'Confirmer']
+const STEPS = ['La voiture', 'Action', 'Confirmer']
 const step = ref(props.vehicle ? 2 : 1)
 
 // ---------- 1. la voiture ----------
@@ -59,7 +59,7 @@ function sub(v: Vehicle): string {
   const online = daysSince(v.published_at)
   if (v.status === 'online' && online !== null) parts.push(`en ligne depuis ${days(online)}`)
   else if (v.status === 'sold') parts.push('vendue')
-  else parts.push(`${STATUS[v.status].label.toLowerCase()}, en stock depuis ${days(v.days_in_stock)}`)
+  else parts.push(`${STATUS[v.status].label.toLowerCase()}, au parc depuis ${days(v.days_in_stock)}`)
   parts.push(euros(v.price) || 'sans prix')
   return parts.join(' · ')
 }
@@ -170,7 +170,7 @@ const doneText = computed(() => {
 </script>
 
 <template>
-  <AppModal title="Changer un prix ou marquer vendue" :steps="STEPS" :step="step" @close="close">
+  <AppModal title="Changer un prix ou marquer comme vendue" :steps="STEPS" :step="step" @close="close">
     <form id="price-step" class="col" style="gap: 16px" novalidate @submit.prevent="next">
       <!-- 1. La voiture -->
       <template v-if="step === 1">
@@ -181,7 +181,7 @@ const doneText = computed(() => {
         <span v-if="!results.length" id="ps-help" class="help" role="status">
           <template v-if="searching">Recherche…</template>
           <template v-else-if="searched">Aucune voiture trouvée avec « {{ q.trim() }} ».</template>
-          <template v-else>Tapez au moins deux lettres ou chiffres.</template>
+          <template v-else>Saisissez au moins deux caractères.</template>
         </span>
         <div v-else class="col" style="gap: 8px" role="list" aria-label="Voitures trouvées">
           <button v-for="r in results" :key="r.id" type="button" role="listitem" class="hit" @click="pick(r)">
@@ -203,13 +203,13 @@ const doneText = computed(() => {
         <div class="row" style="gap: 8px">
           <span class="ctx">{{ name }}</span><span class="plate">{{ picked.plate }}</span>
         </div>
-        <div role="radiogroup" aria-label="Que faire" class="col" style="gap: 10px">
+        <div role="radiogroup" aria-label="Action" class="col" style="gap: 10px">
           <button type="button" role="radio" class="act" :aria-checked="action === 'price'" @click="action = 'price'">
             <span class="act-t"><span class="dot" style="background: var(--accent)" />Changer le prix</span>
             <span class="act-x">{{ picked.price ? `Actuellement ${euros(picked.price)}` : 'Pas encore de prix' }}</span>
           </button>
           <button type="button" role="radio" class="act" :aria-checked="action === 'sold'" :disabled="isSold" @click="action = 'sold'">
-            <span class="act-t"><span class="dot" style="background: #d9534f" />Marquer vendue</span>
+            <span class="act-t"><span class="dot" style="background: #d9534f" />Marquer comme vendue</span>
             <span class="act-x">{{ isSold ? 'Elle est déjà marquée vendue' : "L'annonce est retirée de votre site" }}</span>
           </button>
         </div>

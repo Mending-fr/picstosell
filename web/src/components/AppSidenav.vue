@@ -31,7 +31,7 @@ const items = computed<Item[]>(() => {
   if (props.variant === 'mending') {
     return [
       { to: '/mending', label: "Vue d'ensemble", icon: 'chart', match: /^\/mending\/?$/ },
-      { to: '/mending/comparisons', label: 'Comparer les modèles', icon: 'flask', match: /^\/mending\/comparisons/ },
+      { to: '/mending/comparisons', label: 'Comparer les modèles IA', icon: 'flask', match: /^\/mending\/comparisons/ },
       { to: '/mending/models', label: 'Réglages photo IA', icon: 'sliders', match: /^\/mending\/models/ },
       { to: '/mending/backdrops', label: 'Décors', icon: 'image', match: /^\/mending\/backdrops/ },
       { to: '/mending/users', label: 'Utilisateurs', icon: 'users', match: /^\/mending\/users/ },

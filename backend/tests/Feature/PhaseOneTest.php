@@ -96,6 +96,6 @@ class PhaseOneTest extends TestCase
         imagejpeg($img);
         $file = UploadedFile::fake()->createWithContent('cg.jpg', ob_get_clean());
         $this->post('/api/v1/lookup/registration', ['file' => $file], ['X-Garage-Id' => $g->id, 'Accept' => 'application/json'])
-            ->assertStatus(422)->assertJsonPath('message', "La lecture de carte grise n'est pas activée (clé IA manquante).");
+            ->assertStatus(422)->assertJsonPath('message', "La lecture automatique de la carte grise n'est pas disponible. Remplissez les informations à la main.");
     }
 }

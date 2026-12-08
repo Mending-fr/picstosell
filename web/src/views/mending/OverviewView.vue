@@ -138,7 +138,7 @@ const editFor = ref<AdminGarageRow | null>(null)
   <section aria-labelledby="gar" class="col" style="gap: 10px">
     <div class="row between">
       <h2 id="gar">Garages</h2>
-      <RouterLink to="/mending/comparisons" class="btn-link" style="display: inline-flex; align-items: center">Comparer les modèles avant de choisir</RouterLink>
+      <RouterLink to="/mending/comparisons" class="btn-link" style="display: inline-flex; align-items: center">Comparer les modèles IA</RouterLink>
     </div>
     <div class="table-wrap">
       <table class="t">
@@ -218,7 +218,7 @@ const editFor = ref<AdminGarageRow | null>(null)
       </label>
       <div class="row between">
         <span class="col" style="gap: 2px">
-          <span class="lbl">Présentation du site</span>
+          <span class="lbl">Thème du site</span>
           <span class="muted" style="font-size: 12.5px">{{ editFor.site_theme }}</span>
         </span>
         <button type="button" class="btn btn-sm" @click="(themeFor = editFor), (editFor = null)">Changer</button>
@@ -245,7 +245,7 @@ const editFor = ref<AdminGarageRow | null>(null)
             <option v-for="s in GARAGE_STATUSES" :key="s.value" :value="s.value">{{ s.label }}</option>
           </select>
         </label>
-        <label class="lbl">Voitures par mois<input v-model="form.vehicle_quota" class="f" inputmode="numeric" /></label>
+        <label class="lbl">Voitures comprises par mois<input v-model="form.vehicle_quota" class="f" inputmode="numeric" /></label>
       </div>
       <button type="submit" class="btn btn-primary btn-lg" :disabled="adding"><span v-if="adding" class="spinner" aria-hidden="true" />Créer le garage</button>
     </form>

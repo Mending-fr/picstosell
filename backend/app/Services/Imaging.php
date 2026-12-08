@@ -12,7 +12,7 @@ class Imaging
     {
         $img = @imagecreatefromstring($bytes);
         if (! $img) {
-            throw new RuntimeException('Image illisible');
+            throw new RuntimeException("Impossible d'ouvrir cette image.");
         }
         imagealphablending($img, true);
         imagesavealpha($img, true);

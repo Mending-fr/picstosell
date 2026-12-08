@@ -143,7 +143,7 @@ function thumbOf(p: Photo) {
 function badgeOf(p: Photo): { label: string; tone: string } | null {
   if (p.kind !== 'exterior') return null
   const r = renderOf.value.get(p.id)
-  if (!r) return { label: 'Sans showroom', tone: 'slate' }
+  if (!r) return { label: 'Non préparée', tone: 'slate' }
   if (r.status === 'to_review') return { label: 'À vérifier', tone: 'amber' }
   if (r.status === 'pending' || r.status === 'processing') return { label: 'En préparation', tone: 'blue' }
   if (r.status === 'failed') return { label: 'Échec', tone: 'red' }
@@ -168,7 +168,7 @@ async function act(kind: 'approve' | 'retry' | 'keep') {
     const path = kind === 'approve' ? 'approve' : kind === 'keep' ? 'keep-original' : 'retry'
     const res = await post<Render>(`/renders/${r.id}/${path}`)
     replaceRender(res)
-    if (kind === 'retry') toast('On refait cette photo. Elle revient dans quelques instants.')
+    if (kind === 'retry') toast('Nouvelle version en préparation. Elle arrive dans quelques instants.')
     load(true)
   } catch (e) {
     replaceRender(before)
@@ -207,10 +207,10 @@ async function reclassify(p: Photo, value: string) {
     const np = await patch<Photo>(`/photos/${p.id}`, kind === 'exterior' ? { kind, shot_key: rest || null } : { kind, label: rest })
     if (v.value) v.value.photos = (v.value.photos ?? []).map((x) => (x.id === p.id ? np : x))
     if (p.kind === 'exterior' && kind !== 'exterior') {
-      toast('Photo publiée telle quelle : elle ne passe plus par le showroom.')
+      toast('Cette photo sera publiée telle quelle, sans version showroom.')
       load(true)
     } else if (p.kind !== 'exterior' && kind === 'exterior') {
-      toast('Photo rangée en extérieur. Lancez « Préparer les photos showroom » pour la placer dans le décor.')
+      toast('Photo classée en extérieur. Cliquez sur « Préparer » pour créer sa version showroom.')
       load(true)
     }
   } catch (e) {
@@ -516,8 +516,8 @@ async function readRegistration(e: Event) {
       if (k === 'first_registration') form.first_registration = String(val).slice(0, 10)
       else (form as Record<string, string>)[k] = String(val)
     }
-    if (f.plate && v.value && f.plate !== v.value.plate) toast(`Attention : la carte grise porte la plaque ${f.plate}, la fiche ${v.value.plate}.`, 'error')
-    else toast(n ? `${n} informations reprises de la carte grise. Vérifiez-les puis enregistrez.` : "Rien n'a pu être lu. Réessayez avec une photo plus nette.", n ? 'ok' : 'error')
+    if (f.plate && v.value && f.plate !== v.value.plate) toast(`Attention, les plaques ne correspondent pas. Carte grise : ${f.plate}. Cette voiture : ${v.value.plate}.`, 'error')
+    else toast(n ? `${n} information${n > 1 ? 's' : ''} reprise${n > 1 ? 's' : ''} de la carte grise. Vérifiez puis enregistrez.` : "Rien n'a pu être lu. Réessayez avec une photo plus nette.", n ? 'ok' : 'error')
   } catch (err) {
     toast(errorMessage(err), 'error')
   } finally {
@@ -626,7 +626,7 @@ onBeforeUnmount(() => {
   document.removeEventListener('keydown', onKey)
 })
 onBeforeRouteLeave(() => {
-  if (dirty.value && !window.confirm("Vos modifications de l'annonce ne sont pas enregistrées. Quitter quand même ?")) return false
+  if (dirty.value && !window.confirm("Vos modifications ne sont pas enregistrées. Quitter la page quand même ?")) return false
   return true
 })
 </script>
@@ -658,7 +658,7 @@ onBeforeRouteLeave(() => {
         <div v-if="v && isManager" class="head-a">
           <template v-if="queue.length > 1 || (queue.length === 1 && queuePos < 0)">
             <span class="muted small">{{ queuePos >= 0 ? `${queuePos + 1} sur ${queue.length} à vérifier` : `${queue.length} à vérifier` }}</span>
-            <RouterLink v-if="nextVehicle" :to="`/vehicles/${nextVehicle}`" class="btn">Suivante</RouterLink>
+            <RouterLink v-if="nextVehicle" :to="`/vehicles/${nextVehicle}`" class="btn">Voiture suivante</RouterLink>
           </template>
           <MoreMenu :items="moreItems" />
         </div>
@@ -680,13 +680,13 @@ onBeforeRouteLeave(() => {
 
             <button v-else-if="!photos.length" type="button" class="drop" :disabled="!isManager" @click="addOpen = true">
               <strong>Ajouter des photos</strong>
-              <span>Prises avec l'appli sur le parking ou importées depuis l'ordinateur. On les place ensuite dans votre showroom.</span>
+              <span>Prenez-les avec l'appli ou importez-les depuis l'ordinateur. Elles seront ensuite placées dans votre showroom.</span>
             </button>
 
             <template v-else>
               <div v-if="pending" class="note blue" role="status">
                 <span class="spinner" aria-hidden="true" />
-                <span class="grow">Photos en préparation. La page se met à jour toute seule.</span>
+                <span class="grow">Photos en préparation. La page se met à jour automatiquement.</span>
               </div>
               <div v-else-if="isManager && toReview" class="note amber">
                 <span class="grow">{{ toReview }} photo{{ toReview > 1 ? 's' : '' }} à vérifier avant la mise en ligne</span>
@@ -714,7 +714,7 @@ onBeforeRouteLeave(() => {
             </div>
             <label class="sr-only" for="v-desc">Description</label>
             <textarea id="v-desc" v-model="form.description" class="f" rows="8" :disabled="!v" placeholder="Quelques phrases sur la voiture : entretien, propriétaires, points forts." />
-            <span class="muted small">Texte proposé par l'IA à partir des informations de la voiture. Relisez-le avant de mettre en ligne.</span>
+            <span class="muted small">L'IA rédige le texte à partir des informations de la voiture. Relisez-le avant de mettre en ligne.</span>
           </section>
 
           <!-- caractéristiques -->
@@ -731,7 +731,7 @@ onBeforeRouteLeave(() => {
               <label class="lbl">Modèle<input v-model="form.model" class="f" /></label>
               <label class="lbl">Version<input v-model="form.version" class="f" /></label>
               <label class="lbl">Kilométrage<input :value="form.mileage" class="f" inputmode="numeric" :aria-invalid="!!fieldErrors.mileage" @input="form.mileage = onThousandsInput($event)" /></label>
-              <label class="lbl">1re immatriculation<input v-model="form.first_registration" class="f" type="date" /></label>
+              <label class="lbl">1re mise en circulation<input v-model="form.first_registration" class="f" type="date" /></label>
               <label class="lbl">
                 Énergie
                 <select v-model="form.fuel" class="f">
@@ -779,18 +779,18 @@ onBeforeRouteLeave(() => {
 
           <!-- vignettes -->
           <section v-if="isManager" class="card" aria-labelledby="bd-t">
-            <div class="card-h"><h2 id="bd-t">Vignettes</h2></div>
-            <span class="muted small" style="margin-top: -6px">Les atouts mis en avant sur l'annonce, l'affiche et le site. Cochez ceux à afficher.</span>
+            <div class="card-h"><h2 id="bd-t">Atouts</h2></div>
+            <span class="muted small" style="margin-top: -6px">Points forts mis en avant sur l'annonce, l'affiche prix et le site. Cochez ceux à afficher.</span>
             <div v-if="v" class="chips">
               <button v-for="b in badgeOptions" :key="b.key" type="button" class="chip" :aria-pressed="badges.includes(b.key)" @click="toggleBadge(b.key)">
                 <svg v-if="badges.includes(b.key)" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>{{ b.label }}
               </button>
               <form class="chip-add" @submit.prevent="addBadge">
-                <label class="sr-only" for="v-badge">Autre vignette</label>
-                <input id="v-badge" v-model="newBadge" class="f f-sm" maxlength="40" placeholder="Autre atout…" />
+                <label class="sr-only" for="v-badge">Autre atout</label>
+                <input id="v-badge" v-model="newBadge" class="f f-sm" maxlength="40" placeholder="Ajouter un atout" />
               </form>
             </div>
-            <span v-if="v && !v.suggested_badges.length && !badges.length" class="muted small">Renseignez le kilométrage, les équipements ou la garantie pour obtenir des propositions.</span>
+            <span v-if="v && !v.suggested_badges.length && !badges.length" class="muted small">Renseignez le kilométrage, les équipements ou la garantie : des atouts vous seront proposés.</span>
           </section>
         </div>
 
@@ -807,7 +807,7 @@ onBeforeRouteLeave(() => {
                 <span v-if="publishing" class="spinner" aria-hidden="true" />Mettre en ligne <span class="kbd-inv" aria-hidden="true">⌘ ↵</span>
               </button>
               <button v-else-if="isOnline" type="button" class="btn full" :disabled="publishing" @click="unpublish">Retirer de mon site</button>
-              <span v-if="!isOnline && !isSold && toReview" class="muted small">Les {{ toReview }} photo{{ toReview > 1 ? 's' : '' }} à vérifier seront validées en même temps.</span>
+              <span v-if="!isOnline && !isSold && toReview" class="muted small">{{ toReview > 1 ? `Les ${toReview} photos à vérifier seront validées` : 'La photo à vérifier sera validée' }} en même temps.</span>
               <p v-if="publishError" class="err" role="alert" style="margin: 0">{{ publishError }}</p>
               <span v-if="isOnline && v.minutes_to_online !== null" class="muted small">Mise en ligne {{ minutesLabel(v.minutes_to_online) }} après l'ajout de la voiture.</span>
             </template>
@@ -852,7 +852,7 @@ onBeforeRouteLeave(() => {
                 <label class="lbl grow">
                   Vignette Crit'Air
                   <select v-model="form.critair" class="f">
-                    <option value="">{{ autoCritair ? `Automatique : ${CRITAIR_LABELS[autoCritair]}` : 'Automatique (énergie et date manquantes)' }}</option>
+                    <option value="">{{ autoCritair ? `Automatique : ${CRITAIR_LABELS[autoCritair]}` : 'Automatique (renseignez l\'énergie et la date)' }}</option>
                     <option v-for="(l, k) in CRITAIR_LABELS" :key="k" :value="k">{{ l }}</option>
                   </select>
                 </label>
@@ -862,7 +862,7 @@ onBeforeRouteLeave(() => {
 
           <section class="card" aria-labelledby="dc-t">
             <h2 id="dc-t">Documents à imprimer</h2>
-            <span class="muted small">En PDF, aux couleurs du garage. Réglez l'en-tête dans Réglages, onglet Documents.</span>
+            <span class="muted small">En PDF, aux couleurs du garage. L'en-tête se règle dans Réglages, onglet Documents.</span>
             <div class="docs">
               <button type="button" class="btn btn-sm" :disabled="!v || printing !== null" @click="printDoc('affiche')"><span v-if="printing === 'affiche'" class="spinner" aria-hidden="true" />Affiche prix</button>
               <button type="button" class="btn btn-sm" :disabled="!v || printing !== null" @click="printDoc('co2')"><span v-if="printing === 'co2'" class="spinner" aria-hidden="true" />Étiquette CO2</button>
@@ -884,7 +884,7 @@ onBeforeRouteLeave(() => {
 
           <section class="card" aria-labelledby="ot-t">
             <h2 id="ot-t">Leboncoin, La Centrale</h2>
-            <span class="muted small">Récupérez les photos et le texte pour publier l'annonce sur ces sites.</span>
+            <span class="muted small">Téléchargez les photos et copiez le texte pour publier l'annonce sur ces sites.</span>
             <div class="row" style="gap: 8px">
               <button type="button" class="btn btn-sm" :disabled="exporting || !photos.length" @click="exportZip"><span v-if="exporting" class="spinner" aria-hidden="true" />Photos (ZIP)</button>
               <button type="button" class="btn btn-sm" :disabled="!v" @click="copyListing">Copier le texte</button>
@@ -962,7 +962,7 @@ onBeforeRouteLeave(() => {
       <template v-if="isManager && curRender">
         <button type="button" class="btn" :disabled="acting || ['kept_original', 'pending', 'processing'].includes(curRender.status)" @click="act('keep')">Garder la photo du parking <span class="kbd" aria-hidden="true">O</span></button>
         <button type="button" class="btn" :disabled="acting || ['pending', 'processing'].includes(curRender.status)" @click="act('retry')">Refaire <span class="kbd" aria-hidden="true">R</span></button>
-        <button type="button" class="btn btn-primary" :disabled="acting || curRender.status !== 'to_review' || !curRender.url" @click="act('approve')">C'est bon <span class="kbd-inv" aria-hidden="true">A</span></button>
+        <button type="button" class="btn btn-primary" :disabled="acting || curRender.status !== 'to_review' || !curRender.url" @click="act('approve')">Valider <span class="kbd-inv" aria-hidden="true">A</span></button>
       </template>
     </template>
   </AppModal>
@@ -980,7 +980,7 @@ onBeforeRouteLeave(() => {
   <AppModal v-if="equipOpen" title="Équipements" wide @close="equipOpen = false">
     <EquipmentEditor v-model="equipment" />
     <template #footer>
-      <span class="muted small grow">Enregistrez ensuite avec la barre du haut.</span>
+      <span class="muted small grow">Cliquez ensuite sur Enregistrer, en haut de la page.</span>
       <button type="button" class="btn btn-primary" @click="equipOpen = false">Terminé</button>
     </template>
   </AppModal>

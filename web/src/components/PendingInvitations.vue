@@ -20,10 +20,10 @@ async function resend(i: Invitation) {
   try {
     const n = await post<Invitation>(`${props.base}/${i.id}/resend`)
     emit('update', props.invitations.map((x) => (x.id === i.id ? n : x)))
-    if (n.email && n.emailed_at) toast(`Nouvelle invitation envoyée à ${n.email}. L'ancien lien ne marche plus.`)
+    if (n.email && n.emailed_at) toast(`Nouvelle invitation envoyée à ${n.email}. L'ancien lien ne fonctionne plus.`)
     else {
       const ok = await copyText(n.link)
-      toast(ok ? "Nouveau lien copié. L'ancien ne marche plus." : "Nouveau lien créé. L'ancien ne marche plus.")
+      toast(ok ? "Nouveau lien copié. L'ancien ne fonctionne plus." : "Nouveau lien créé. L'ancien ne fonctionne plus.")
     }
   } catch (e) {
     toast(errorMessage(e), 'error')
@@ -32,7 +32,7 @@ async function resend(i: Invitation) {
   }
 }
 async function revoke(i: Invitation) {
-  if (!window.confirm(`Annuler l'invitation${i.email ? ` de ${i.email}` : ''} ? Le lien ne marchera plus.`)) return
+  if (!window.confirm(`Annuler l'invitation${i.email ? ` de ${i.email}` : ''} ? Le lien ne fonctionnera plus.`)) return
   busy.value = i.id
   try {
     await del(`${props.base}/${i.id}`)

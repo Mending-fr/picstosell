@@ -32,7 +32,7 @@ onMounted(async () => {
     info.value = await get<InviteInfo>(`/invitations/${encodeURIComponent(token)}`)
     form.name = info.value.name ?? ''
   } catch (e) {
-    loadError.value = e instanceof ApiError && e.status === 404 ? "Ce lien ne marche plus. Il a peut-être été remplacé par une invitation plus récente." : errorMessage(e)
+    loadError.value = e instanceof ApiError && e.status === 404 ? "Ce lien ne fonctionne plus. Il a peut-être été remplacé par une invitation plus récente." : errorMessage(e)
   }
 })
 
@@ -41,7 +41,7 @@ async function submit() {
   error.value = ''
   if (!form.name.trim()) errors.value.name = 'Indiquez votre prénom et votre nom.'
   if (!info.value?.email && !/^\S+@\S+\.\S+$/.test(form.email.trim())) errors.value.email = 'Indiquez une adresse e-mail valide.'
-  if (form.password.length < 8) errors.value.password = 'Au moins 8 caractères.'
+  if (form.password.length < 8) errors.value.password = 'Le mot de passe doit contenir au moins 8 caractères.'
   if (Object.keys(errors.value).length) return
   busy.value = true
   try {
@@ -80,13 +80,13 @@ async function submit() {
 
       <template v-else-if="info.accepted">
         <h1>Votre accès existe déjà</h1>
-        <p class="muted" style="margin: 0">Cette invitation a déjà servi. Connectez-vous avec votre adresse e-mail et votre mot de passe.</p>
+        <p class="muted" style="margin: 0">Cette invitation a déjà été utilisée. Connectez-vous avec votre adresse e-mail et votre mot de passe.</p>
         <RouterLink to="/login" class="btn btn-primary">Se connecter</RouterLink>
       </template>
 
       <template v-else-if="info.expired">
         <h1>Invitation expirée</h1>
-        <p class="muted" style="margin: 0">Demandez à la personne qui vous a invité de vous en renvoyer une.</p>
+        <p class="muted" style="margin: 0">Demandez à la personne qui vous a invité de vous envoyer une nouvelle invitation.</p>
       </template>
 
       <form v-else class="col" style="gap: 14px" novalidate @submit.prevent="submit">

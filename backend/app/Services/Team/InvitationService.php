@@ -73,7 +73,7 @@ class InvitationService
     public function findUsable(string $token): Invitation
     {
         $inv = Invitation::with('garage')->where('token', $token)->first();
-        abort_if(! $inv, 404, "Cette invitation n'existe pas ou a été remplacée par une plus récente.");
+        abort_if(! $inv, 404, "Cette invitation n'existe pas ou a été remplacée par une plus récente. Utilisez le lien du dernier e-mail reçu.");
 
         return $inv;
     }
@@ -83,7 +83,7 @@ class InvitationService
      */
     public function accept(Invitation $inv, array $data): User
     {
-        abort_if($inv->accepted_at !== null, 410, 'Cette invitation a déjà servi. Connectez-vous avec votre adresse.');
+        abort_if($inv->accepted_at !== null, 410, 'Cette invitation a déjà été utilisée. Connectez-vous avec votre adresse e-mail.');
         abort_if($inv->isExpired(), 410, "Cette invitation a expiré. Demandez à la personne qui vous a invité de vous en renvoyer une.");
         if ($inv->role !== 'super_admin') {
             abort_if(! $inv->garage, 410, "Le garage de cette invitation n'existe plus.");

@@ -37,7 +37,7 @@ async function choose(key: string) {
   saving.value = key
   try {
     data.value = await put<BackdropOptions>('/backdrop', { backdrop: key })
-    toast('Décor choisi. Les prochaines photos y seront posées.')
+    toast('Décor enregistré. Il servira pour les prochaines photos.')
   } catch (e) {
     toast(errorMessage(e), 'error')
   } finally {

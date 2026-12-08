@@ -77,7 +77,7 @@ async function makeDefault(b: Backdrop) {
   busy.value = b.id
   try {
     await patch(`/admin/backdrops/${b.id}`, { is_default: true })
-    toast(`« ${b.name} » est le décor par défaut des garages sans showroom.`)
+    toast(`« ${b.name} » est maintenant le décor par défaut des garages sans photo de showroom.`)
     load()
   } catch (e) {
     toast(errorMessage(e), 'error')
@@ -86,7 +86,7 @@ async function makeDefault(b: Backdrop) {
   }
 }
 async function remove(b: Backdrop) {
-  if (!window.confirm(`Supprimer le décor « ${b.name} » ? Les garages qui l'utilisent repasseront sur leur showroom ou le décor par défaut.`)) return
+  if (!window.confirm(`Supprimer le décor « ${b.name} » ? Les garages qui l'utilisent passeront sur la photo de leur showroom ou sur le décor par défaut.`)) return
   busy.value = b.id
   try {
     await del(`/admin/backdrops/${b.id}`)
@@ -129,7 +129,7 @@ const initial = computed(() => choices.value.find((c) => list.value?.find((b) =>
       <input :id="`bn-${b.id}`" class="f f-sm name" :value="b.name" :disabled="busy === b.id" @change="rename(b, ($event.target as HTMLInputElement).value)" @keydown.enter="($event.target as HTMLInputElement).blur()" />
       <div class="row between" style="flex-wrap: nowrap">
         <span v-if="b.is_default" class="tag">Par défaut</span>
-        <button v-else type="button" class="btn-link small" :disabled="busy === b.id" @click="makeDefault(b)">Mettre par défaut</button>
+        <button v-else type="button" class="btn-link small" :disabled="busy === b.id" @click="makeDefault(b)">Définir par défaut</button>
         <button type="button" class="btn-link small danger" :disabled="busy === b.id" @click="remove(b)">Supprimer</button>
       </div>
     </div>
@@ -156,7 +156,7 @@ const initial = computed(() => choices.value.find((c) => list.value?.find((b) =>
         Photo du décor
         <input type="file" accept="image/*" @change="pickFile" />
         <span v-if="addErrors.file" class="err">{{ addErrors.file }}</span>
-        <span class="muted" style="font-weight: 400; font-size: 12px">Un lieu vide, pris à hauteur de poitrine, à l'horizontale, avec le sol visible.</span>
+        <span class="muted" style="font-weight: 400; font-size: 12px">Un lieu vide, photographié à hauteur de poitrine, téléphone à l'horizontale, sol visible.</span>
       </label>
       <img v-if="form.preview" :src="form.preview" alt="Aperçu" style="width: 100%; border-radius: 8px" />
     </form>

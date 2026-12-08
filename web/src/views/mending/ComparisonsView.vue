@@ -77,9 +77,9 @@ async function create() {
   if (!form.name.trim()) errors.value.name = 'Donnez un nom au test.'
   if (!form.garage_id) errors.value.garage_id = 'Choisissez un garage.'
   if (!form.configs.length) errors.value.ai_config_ids = 'Choisissez au moins un réglage.'
-  if (form.configs.length > 6) errors.value.ai_config_ids = 'Six réglages au maximum.'
+  if (form.configs.length > 6) errors.value.ai_config_ids = 'Choisissez six réglages au maximum.'
   if (!form.vehicles.length) errors.value.vehicle_ids = 'Choisissez au moins une voiture.'
-  if (form.vehicles.length > 30) errors.value.vehicle_ids = 'Trente voitures au maximum.'
+  if (form.vehicles.length > 30) errors.value.vehicle_ids = 'Choisissez trente voitures au maximum.'
   if (Object.keys(errors.value).length) return
   saving.value = true
   try {
@@ -102,8 +102,8 @@ const statusLabel = (s: string) => (s === 'running' ? 'En cours' : s === 'done' 
 <template>
   <div class="page-head">
     <div class="col" style="gap: 4px">
-      <h1>Comparer les modèles</h1>
-      <p class="lead" style="margin: 0">Mêmes photos, plusieurs réglages, notés côte à côte avant de choisir celui d'un garage.</p>
+      <h1>Comparer les modèles IA</h1>
+      <p class="lead" style="margin: 0">Testez plusieurs réglages sur les mêmes photos et notez les résultats côte à côte. Vous choisissez ensuite le réglage d'un garage.</p>
     </div>
     <button v-if="!creating" type="button" class="btn btn-primary" @click="startCreate">Nouveau test</button>
   </div>

@@ -62,7 +62,7 @@ const aw = () => advice.value?.sources.find((s) => s.provider === 'autoways')
     </button>
     <div v-if="loading" class="ph-card" role="status">
       <span class="ph-spin" aria-hidden="true" />
-      <span>Recherche d'annonces comparables, environ une minute. Vous pouvez continuer, le résultat vous attendra.</span>
+      <span>Recherche d'annonces comparables (environ une minute). Vous pouvez continuer : le résultat restera disponible.</span>
     </div>
     <p v-if="error" class="err">{{ error }}</p>
 
@@ -79,7 +79,7 @@ const aw = () => advice.value?.sources.find((s) => s.provider === 'autoways')
         </div>
       </template>
       <template v-else>
-        <p class="muted" style="margin: 0">Pas assez d'informations pour proposer une fourchette.</p>
+        <p class="muted" style="margin: 0">Pas assez d'annonces comparables pour proposer une fourchette.</p>
         <div class="ph-acts">
           <button type="button" class="btn-link" @click="run(true)">Relancer</button>
           <button v-if="advice.notes.length" type="button" class="btn-link" @click="details = true">Voir le détail</button>
@@ -87,7 +87,7 @@ const aw = () => advice.value?.sources.find((s) => s.provider === 'autoways')
       </template>
     </div>
 
-    <AppModal v-if="details && advice" title="D'où vient cette fourchette" wide @close="details = false">
+    <AppModal v-if="details && advice" title="Détail de l'estimation" wide @close="details = false">
       <div class="col" style="gap: 18px">
         <div v-if="advice.available" class="d-top">
           <div class="col" style="gap: 2px">

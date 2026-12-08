@@ -43,7 +43,7 @@ TXT;
     public function read(string $jpegBytes): array
     {
         if (! self::available()) {
-            throw new RuntimeException("La lecture de carte grise n'est pas activée (clé IA manquante).");
+            throw new RuntimeException("La lecture automatique de la carte grise n'est pas disponible. Remplissez les informations à la main.");
         }
         $props = [];
         foreach (self::FIELDS as $f) {

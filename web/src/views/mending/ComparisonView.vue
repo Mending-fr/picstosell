@@ -213,9 +213,9 @@ const isPending = (r: Render | null) => !!r && (r.status === 'pending' || r.stat
     <div class="page-head">
       <div class="col" style="gap: 4px">
         <RouterLink to="/mending/comparisons" class="back">‹ Tous les tests</RouterLink>
-        <h1>Comparer les modèles</h1>
+        <h1>Comparer les modèles IA</h1>
         <p class="lead" style="margin: 0">
-          Mêmes photos, plusieurs modèles, notées côte à côte.
+          Les mêmes photos traitées par plusieurs réglages, à noter côte à côte.
           <template v-if="data">Test « {{ data.name }} »{{ garageName ? `, ${garageName}` : '' }}, {{ data.vehicles.length }} voiture{{ data.vehicles.length > 1 ? 's' : '' }}.</template>
         </p>
       </div>
@@ -227,7 +227,7 @@ const isPending = (r: Render | null) => !!r && (r.status === 'pending' || r.stat
 
     <p v-if="error" class="alert alert-error" role="alert">{{ error }} <button type="button" class="btn-link" @click="(error = ''), load()">Réessayer</button></p>
     <p v-if="data?.status === 'running'" class="alert alert-info" role="status">
-      <span class="spinner" aria-hidden="true" style="vertical-align: -3px; margin-right: 8px" />Photos en cours de génération, la page se met à jour toute seule.
+      <span class="spinner" aria-hidden="true" style="vertical-align: -3px; margin-right: 8px" />Photos en cours de génération. La page se met à jour automatiquement.
     </p>
 
     <section aria-labelledby="score" class="card">
@@ -297,7 +297,7 @@ const isPending = (r: Render | null) => !!r && (r.status === 'pending' || r.stat
           <div class="row between" style="font-size: 13px; color: var(--ink-2)">
             <span>Prix indicatif</span><span class="mono" style="font-size: 13px">{{ usd(c.unit_cost_usd, 3) }} / image</span>
           </div>
-          <span v-if="cardDirty(c.id)" style="font-size: 12px; color: #A55A0B; font-weight: 500">Modifié : sera enregistré au prochain lancement</span>
+          <span v-if="cardDirty(c.id)" style="font-size: 12px; color: #A55A0B; font-weight: 500">Modifié : sera enregistré au prochain lancement du test</span>
         </div>
       </div>
       <div class="est">
@@ -324,9 +324,9 @@ const isPending = (r: Render | null) => !!r && (r.status === 'pending' || r.stat
           <div v-for="r in rows" :key="r.key" class="grow-row" :style="{ gridTemplateColumns: `120px repeat(${Math.max(shownConfigs.length, 1)}, minmax(0, 1fr))` }">
             <div class="col" style="gap: 6px; padding-top: 4px">
               <span style="font-size: 14px; font-weight: 500">{{ r.label }}</span>
-              <button v-if="r.source" type="button" class="zoom" aria-label="Voir la photo du parking en grand" @click="zoom(`${r.key}-src`)"><img :src="r.source" alt="Photo parking" class="src" /></button>
+              <button v-if="r.source" type="button" class="zoom" aria-label="Voir la photo du parking en grand" @click="zoom(`${r.key}-src`)"><img :src="r.source" alt="Photo du parking" class="src" /></button>
               <div v-else class="src ph" />
-              <span class="muted" style="font-size: 11px">Photo parking</span>
+              <span class="muted" style="font-size: 11px">Photo du parking</span>
             </div>
             <div v-for="c in shownConfigs" :key="c.id" class="cell" :style="{ borderTopColor: colorOf(c.id) }">
               <template v-if="r.renders[c.id]">

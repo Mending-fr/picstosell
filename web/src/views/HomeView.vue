@@ -126,7 +126,7 @@ const stockLine = computed(() => {
   if (!k) return []
   const items = [
     { n: k.to_photograph, label: 'à photographier', dot: 'var(--slate-dot)', to: '/vehicles?status=to_photograph', title: '' },
-    { n: k.processing, label: 'en préparation', dot: 'var(--accent-line)', to: '/vehicles?status=to_photograph', title: 'Photos showroom prêtes dans quelques minutes', hide: !k.processing },
+    { n: k.processing, label: 'en préparation', dot: 'var(--accent-line)', to: '/vehicles?status=to_photograph', title: 'Photos showroom prêtes d\'ici quelques minutes', hide: !k.processing },
     { n: k.to_review, label: 'à vérifier', dot: 'var(--amber-dot)', to: '/vehicles?status=to_review', title: '' },
     { n: k.ready, label: pl(k.ready, 'prête', 'prêtes'), dot: 'var(--green-dot)', to: '/vehicles?status=ready', title: '' },
     { n: k.online, label: 'en ligne', dot: 'var(--accent-ink)', to: '/vehicles?status=online', title: `${k.online_without_leads} sans aucune demande` },
@@ -195,7 +195,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 
         <button type="button" class="ac slate" aria-keyshortcuts="S" @click="openPrice">
           <span class="ac-n">€</span>
-          <span class="ac-txt"><span class="ac-t">Prix ou vendue</span><span class="ac-x">Par la plaque ou le modèle</span></span>
+          <span class="ac-txt"><span class="ac-t">Changer un prix</span><span class="ac-x">Ou marquer une voiture vendue</span></span>
           <span class="ac-k" aria-hidden="true">S</span>
         </button>
       </template>
@@ -264,7 +264,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
           <RouterLink to="/leads" class="all">Toutes</RouterLink>
         </div>
         <span v-if="!leads" class="skel" style="display: block; width: 70%; height: 16px" />
-        <p v-else-if="!leads.length" class="none">Pas encore de demande. Elles arrivent ici depuis votre site.</p>
+        <p v-else-if="!leads.length" class="none">Aucune demande pour l'instant. Les demandes envoyées depuis votre site arrivent ici.</p>
         <RouterLink v-for="l in leads ?? []" :key="l.id" :to="`/leads/${l.id}`" class="ld">
           <span class="ld-top"><span class="ld-who">{{ l.name }}</span><span class="ld-when">{{ relative(l.created_at) }}</span></span>
           <span class="ld-msg">{{ [l.vehicle?.label, l.message].filter(Boolean).join(' · ') || 'Demande de rappel' }}</span>

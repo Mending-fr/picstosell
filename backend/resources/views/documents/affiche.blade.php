@@ -45,7 +45,7 @@
   @if ($priceNote)<div class="note">{{ $priceNote }}</div>@endif
 
   <table class="specs">
-    <tr><td class="k">Kilométrage garanti :</td><td class="v">{{ $km ? $km.' kms' : '–' }}</td></tr>
+    <tr><td class="k">Kilométrage garanti :</td><td class="v">{{ $km ? $km.' km' : '–' }}</td></tr>
     <tr><td class="k">Mise en circulation :</td><td class="v">{{ $v->first_registration?->format('d/m/y') ?? '–' }}</td></tr>
     <tr><td class="k">Puissance fiscale :</td><td class="v">{{ $v->fiscal_hp ? $v->fiscal_hp.' CV' : '–' }}</td></tr>
     <tr><td class="k">Énergie :</td><td class="v">{{ $fuel ?? '–' }}</td></tr>

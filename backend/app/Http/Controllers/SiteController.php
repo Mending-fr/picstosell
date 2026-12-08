@@ -128,7 +128,7 @@ class SiteController
             'consent' => 'accepted',
             'source' => 'nullable|string|max:40',
         ], [
-            'consent.accepted' => 'Merci de cocher la case pour que nous puissions vous recontacter.',
+            'consent.accepted' => 'Cochez la case pour que nous puissions vous recontacter.',
             'name.required' => 'Indiquez votre nom.',
             'phone.required' => 'Indiquez votre numéro de téléphone.',
         ]);

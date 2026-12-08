@@ -8,7 +8,7 @@ Route::get('/', fn () => redirect('/app/'));
 // Back-office (Vue) : toutes les URL /app/* renvoient l'index de l'appli.
 Route::get('/app/{any?}', function () {
     $index = public_path('app/index.html');
-    abort_unless(is_file($index), 503, "L'interface web n'est pas encore compilée.");
+    abort_unless(is_file($index), 503, "L'application n'est pas disponible pour le moment. Réessayez dans quelques minutes.");
 
     return response()->file($index, ['Cache-Control' => 'no-cache']);
 })->where('any', '.*');

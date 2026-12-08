@@ -24,7 +24,7 @@ class RenderController extends Controller
     public function approve(int $id)
     {
         $r = $this->find($id);
-        abort_unless($r->output_path, 422, "Ce rendu n'a pas d'image");
+        abort_unless($r->output_path, 422, "Cette photo n'est pas encore prête : vous ne pouvez pas encore la valider.");
         $r->update(['status' => 'approved', 'rating' => $r->rating ?? 'publishable']);
         $this->refresh($r);
 

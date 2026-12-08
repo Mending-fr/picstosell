@@ -79,11 +79,11 @@ async function setStatus(status: 'new' | 'done') {
     if (status === 'done') {
       toast(next ? 'Demande traitée. Voici la suivante.' : 'Demande traitée. Plus aucune demande en attente.')
       if (next) router.push(`/leads/${next.id}`)
-    } else toast('Demande remise en nouvelle.')
+    } else toast('Demande remise à traiter.')
   } catch (e) {
     l.status = before
     session.newLeads = newCount.value
-    toast(e instanceof ApiError ? errorMessage(e) : 'La demande n\'a pas été mise à jour.', 'error')
+    toast(e instanceof ApiError ? errorMessage(e) : 'La demande n\'a pas été mise à jour. Réessayez.', 'error')
   } finally {
     saving.value = false
   }
@@ -99,7 +99,7 @@ const moreItems = computed<MenuItem[]>(() => {
   return [
     ...(l.phone ? [{ label: 'Copier le téléphone', action: () => copy(l.phone, 'Téléphone') }] : []),
     ...(l.email ? [{ label: "Copier l'e-mail", action: () => copy(l.email!, 'E-mail') }] : []),
-    ...(l.status === 'done' ? [{ label: 'Remettre en nouvelle', action: () => setStatus('new') }] : []),
+    ...(l.status === 'done' ? [{ label: 'Remettre à traiter', action: () => setStatus('new') }] : []),
   ]
 })
 
@@ -147,7 +147,7 @@ const carState = computed(() => {
         </div>
         <div v-else class="head-t"><span class="skel" style="width: 220px; height: 24px" /></div>
         <div v-if="cur" class="head-a">
-          <RouterLink v-if="nextNew" :to="`/leads/${nextNew.id}`" class="btn">Suivante</RouterLink>
+          <RouterLink v-if="nextNew" :to="`/leads/${nextNew.id}`" class="btn">Demande suivante</RouterLink>
           <MoreMenu v-if="moreItems.length" :items="moreItems" />
         </div>
       </header>
@@ -161,7 +161,7 @@ const carState = computed(() => {
               <span v-if="cur" class="muted small">{{ relative(cur.created_at) }}</span>
             </div>
             <template v-if="cur">
-              <p class="msg">{{ cur.message || 'Pas de message. Rappelez simplement le client.' }}</p>
+              <p class="msg">{{ cur.message || 'Pas de message. Rappelez le client.' }}</p>
               <span class="muted small">{{ LEAD_KIND[cur.type] ?? 'Demande' }} · envoyée depuis {{ leadSource(cur) }}</span>
             </template>
             <span v-else class="skel" style="height: 60px" />
@@ -180,11 +180,11 @@ const carState = computed(() => {
           <section class="card o5" aria-labelledby="no-t">
             <div class="card-h">
               <h2 id="no-t">Note pour l'équipe</h2>
-              <span class="muted small" aria-live="polite">{{ noteState === 'saving' ? 'Enregistrement…' : noteState === 'saved' ? 'Enregistrée' : noteState === 'error' ? "Pas enregistrée" : '' }}</span>
+              <span class="muted small" aria-live="polite">{{ noteState === 'saving' ? 'Enregistrement…' : noteState === 'saved' ? 'Enregistrée' : noteState === 'error' ? 'Non enregistrée' : '' }}</span>
             </div>
             <label class="sr-only" for="l-note">Note pour l'équipe</label>
             <textarea id="l-note" v-model="note" class="f" rows="4" :disabled="!cur" placeholder="Ex. rappelé, essai prévu samedi 10 h" @blur="saveNote" />
-            <span class="muted small">Visible seulement par votre équipe. Enregistrée dès que vous quittez le champ.</span>
+            <span class="muted small">Visible uniquement par votre équipe. Enregistrée automatiquement quand vous quittez le champ.</span>
           </section>
         </div>
 
@@ -198,7 +198,7 @@ const carState = computed(() => {
                 <span>{{ cur.status === 'new' ? 'À traiter' : 'Traitée' }}</span>
               </div>
               <button v-if="cur.status === 'new'" type="button" class="btn btn-primary full" :disabled="saving" @click="setStatus('done')">Marquer comme traitée</button>
-              <button v-else type="button" class="btn full" :disabled="saving" @click="setStatus('new')">Remettre en nouvelle</button>
+              <button v-else type="button" class="btn full" :disabled="saving" @click="setStatus('new')">Remettre à traiter</button>
             </template>
             <span v-else class="skel" style="height: 32px" />
           </section>
@@ -237,7 +237,7 @@ const carState = computed(() => {
 
           <section v-if="cur?.vehicle" class="card o7" aria-labelledby="sa-t">
             <h2 id="sa-t">Autres demandes sur cette voiture</h2>
-            <span v-if="!sameCar.length" class="muted small">Aucune. C'est la première.</span>
+            <span v-if="!sameCar.length" class="muted small">Aucune autre demande.</span>
             <RouterLink v-for="o in sameCar" :key="o.id" :to="`/leads/${o.id}`" class="same">
               <span>{{ o.name }}</span>
               <span class="muted">{{ relative(o.created_at) }} · {{ o.status === 'new' ? 'Nouvelle' : 'Traitée' }}</span>

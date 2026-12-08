@@ -97,13 +97,13 @@ async function find() {
     form.vin = compact.toUpperCase()
     plate.value = ''
     lookup.value = 'notfound'
-    lookupMsg.value = 'La recherche se fait par la plaque. Complétez les informations et la plaque à la main.'
+    lookupMsg.value = 'La recherche automatique ne fonctionne qu\'avec la plaque. Saisissez la plaque et les informations à la main.'
     editing.value = true
     step.value = 2
     return
   }
   if (raw.length < 4) {
-    errors.value.plate = 'Tapez la plaque complète, par exemple AB-123-CD, ou le numéro de série.'
+    errors.value.plate = 'Saisissez la plaque complète (par exemple AB-123-CD) ou le numéro de série.'
     return
   }
   byVin.value = false
@@ -131,12 +131,12 @@ async function find() {
       editing.value = false
     } else {
       lookup.value = 'notfound'
-      lookupMsg.value = r.message ?? "Cette plaque n'est pas dans la base. Complétez les informations à la main."
+      lookupMsg.value = r.message ?? "Cette plaque n'a pas été trouvée. Saisissez les informations à la main."
       editing.value = true
     }
   } catch (e) {
     lookup.value = 'notfound'
-    lookupMsg.value = `${errorMessage(e)} Vous pouvez compléter à la main.`
+    lookupMsg.value = `${errorMessage(e)} Vous pouvez saisir les informations à la main.`
     editing.value = true
   } finally {
     looking.value = false
@@ -169,7 +169,7 @@ async function scanRegistration(e: Event) {
   }
   scanning.value = false
   if (!f.plate) {
-    stepError.value = "La plaque n'a pas pu être lue. Tapez-la ci-dessus, ou reprenez la photo bien à plat."
+    stepError.value = "La plaque n'a pas pu être lue. Saisissez-la ci-dessus ou reprenez la photo bien à plat."
     return
   }
   plate.value = f.plate
@@ -192,18 +192,18 @@ async function scanRegistration(e: Event) {
   form.euro_norm = s(f.euro_norm)
   form.body_type = s(f.body_type)
   scanned.value = true
-  if (lookup.value === 'notfound') lookupMsg.value = 'Plaque absente de la base : les informations viennent de la carte grise. Ajoutez la version et la couleur si besoin.'
+  if (lookup.value === 'notfound') lookupMsg.value = 'Plaque non trouvée : les informations viennent de la carte grise. Ajoutez la version et la couleur si besoin.'
 }
 
 function manual() {
   errors.value = {}
   if (!plate.value.trim()) {
-    errors.value.plate = 'Tapez au moins la plaque.'
+    errors.value.plate = 'Saisissez au moins la plaque.'
     return
   }
   plate.value = plateNormalize(plate.value)
   lookup.value = 'notfound'
-  lookupMsg.value = 'Complétez les informations à la main.'
+  lookupMsg.value = 'Saisissez les informations à la main.'
   editing.value = true
   step.value = 2
 }
@@ -258,7 +258,7 @@ function nextFromPriceStep() {
 const who = computed(() => users.value.find((u) => u.id === photographer.value) ?? null)
 const phoneText = computed(() => {
   if (who.value && who.value.id !== session.user?.id) return `La voiture apparaît dans l'appli de ${who.value.name}.`
-  return "La voiture apparaît dans votre appli, avec les photos à faire."
+  return 'La voiture apparaît dans votre appli, avec la liste des photos à prendre.'
 })
 
 const sentCount = computed(() => photos.value.filter((p) => p.state === 'done').length)
@@ -363,12 +363,12 @@ async function save() {
         lines.push(`La préparation des photos showroom n'a pas démarré : ${errorMessage(e)}`)
       }
     }
-    if (failed) lines.push(`${failed} photo${failed > 1 ? 's' : ''} n'${failed > 1 ? 'ont' : 'a'} pas pu être envoyée${failed > 1 ? 's' : ''}. Ajoutez-la depuis la fiche.`)
+    if (failed) lines.push(`${failed} photo${failed > 1 ? 's' : ''} n'${failed > 1 ? 'ont' : 'a'} pas pu être envoyée${failed > 1 ? 's' : ''}. ${failed > 1 ? 'Ajoutez-les' : 'Ajoutez-la'} depuis la fiche de la voiture.`)
   } else if (mode.value === 'phone') {
-    if (who.value && who.value.id !== session.user?.id) lines.push(`${who.value.name} a reçu la demande. Les photos apparaîtront dans « Vérifier les photos » une fois traitées.`)
-    else lines.push('Elle attend ses photos. Prenez-les sur le parking avec votre téléphone.')
+    if (who.value && who.value.id !== session.user?.id) lines.push(`${who.value.name} la retrouvera dans son appli. Les photos apparaîtront dans « Vérifier les photos » une fois préparées.`)
+    else lines.push('Elle attend ses photos. Prenez-les avec l\'appli sur votre téléphone.')
   } else {
-    lines.push('Importez les photos depuis la fiche de la voiture, on les place dans votre showroom.')
+    lines.push('Ajoutez les photos depuis la fiche de la voiture. Elles seront ensuite placées dans votre showroom.')
   }
   doneText.value = lines.join(' ')
   created.value = v
@@ -432,7 +432,7 @@ const nextLabel = computed(() => {
 
 const doneTitle = computed(() => {
   const name = created.value ? [created.value.make, created.value.model].filter(Boolean).join(' ') : ''
-  return name ? `${name} est dans votre stock` : 'La voiture est dans votre stock'
+  return name ? `${name} est dans votre parc` : 'La voiture est dans votre parc'
 })
 </script>
 
@@ -460,7 +460,7 @@ const doneTitle = computed(() => {
           <span v-else-if="plateOdd" class="odd-hint">Une plaque récente a la forme AB-123-CD : 2 lettres, 3 chiffres, 2 lettres.</span>
         </label>
         <span id="plate-help" class="help">
-          On retrouve le modèle et la version. Vous pouvez aussi taper le numéro de série.
+          Le modèle et la version sont retrouvés automatiquement. Vous pouvez aussi saisir le numéro de série.
           <button type="button" class="btn-link inline" @click="manual">Saisir à la main</button>
         </span>
         <div class="or"><span>ou</span></div>
@@ -468,7 +468,7 @@ const doneTitle = computed(() => {
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M7 10h6M7 14h10" /></svg>
           <span v-if="scanning" class="spinner" aria-hidden="true" />{{ scanning ? 'Lecture de la carte grise…' : 'Photographier la carte grise' }}
         </button>
-        <span class="help" style="margin-top: -10px">Tout est rempli d'un coup : plaque, numéro de série, date, énergie, puissance, CO2. Une photo à plat, bien éclairée.</span>
+        <span class="help" style="margin-top: -10px">Remplit d'un coup la plaque, le numéro de série, la date, l'énergie, la puissance et le CO2. Prenez la carte à plat, bien éclairée.</span>
         <input ref="cgInput" type="file" accept="image/*" capture="environment" class="sr-only" tabindex="-1" aria-hidden="true" @change="scanRegistration" />
       </template>
 
@@ -479,16 +479,16 @@ const doneTitle = computed(() => {
             <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#1E7A50" stroke-width="1.8"><path d="M5 16l1.5-5h11L19 16" /><rect x="3" y="16" width="18" height="4" rx="1" /><circle cx="7.5" cy="18" r=".5" /><circle cx="16.5" cy="18" r=".5" /></svg>
           </span>
           <div class="col" style="gap: 4px; min-width: 0">
-            <span class="found-k">{{ lookupDemo ? 'Données d\'exemple (garage en démo)' : 'Voiture trouvée' }} · <span class="plate" style="font-size: 11px">{{ plate }}</span></span>
+            <span class="found-k">{{ lookupDemo ? 'Données fictives (garage de démonstration)' : 'Voiture trouvée' }} · <span class="plate" style="font-size: 11px">{{ plate }}</span></span>
             <span class="found-t">{{ carName || 'Modèle inconnu' }} <span v-if="form.version" class="found-v">{{ form.version }}</span></span>
             <span v-if="facts" class="found-x">{{ facts }}</span>
           </div>
         </div>
         <p v-else class="alert alert-warn" style="margin: 0">{{ lookupMsg }}</p>
-        <p v-if="scanned" class="muted" style="margin: 0; font-size: 13px">Carte grise lue : numéro de série, date exacte, énergie, puissance{{ form.co2 ? ', CO2' : '' }}{{ form.empty_weight ? ', poids' : '' }} repris.</p>
+        <p v-if="scanned" class="muted" style="margin: 0; font-size: 13px">Repris de la carte grise : numéro de série, date exacte, énergie, puissance{{ form.co2 ? ', CO2' : '' }}{{ form.empty_weight ? ', poids' : '' }}.</p>
 
         <button v-if="found" type="button" class="btn-link fix" :aria-expanded="editing" aria-controls="car-fields" @click="editing = !editing">
-          {{ editing ? 'Masquer les informations' : "Ce n'est pas ça ? Corriger les informations" }}
+          {{ editing ? 'Masquer les informations' : 'Informations incorrectes ? Corriger' }}
         </button>
 
         <div v-show="editing" id="car-fields" class="grid2">
@@ -505,7 +505,7 @@ const doneTitle = computed(() => {
             <span v-if="errors.first_registration" class="err">{{ errors.first_registration }}</span>
           </label>
           <label class="lbl">
-            Carburant
+            Énergie
             <select v-model="form.fuel" class="f" :aria-invalid="!!errors.fuel">
               <option value="">Choisir</option>
               <option v-for="o in FUELS" :key="o.value" :value="o.value">{{ o.label }}</option>
@@ -556,7 +556,7 @@ const doneTitle = computed(() => {
           <span v-if="errors.price" class="err">{{ errors.price }}</span>
         </label>
         <PriceHelper :car="priceCar" @use="usePrice" />
-        <span class="help">Le prix peut attendre : continuez, il se règle aussi depuis la fiche de la voiture.</span>
+        <span class="help">Le prix est facultatif ici. Vous pourrez le saisir plus tard sur la fiche de la voiture.</span>
       </template>
 
       <!-- 5. Les photos -->
@@ -568,7 +568,7 @@ const doneTitle = computed(() => {
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#00527C" stroke-width="1.8"><rect x="7" y="3" width="10" height="18" rx="2" /><path d="M11 18h2" /></svg>
             </span>
             <span class="col" style="gap: 2px">
-              <span class="mode-t">Sur le parking, au téléphone</span>
+              <span class="mode-t">Avec l'appli, sur téléphone</span>
               <span class="mode-x">{{ phoneText }}</span>
             </span>
           </button>
@@ -578,7 +578,7 @@ const doneTitle = computed(() => {
             </span>
             <span class="col" style="gap: 2px">
               <span class="mode-t">J'ai déjà les photos</span>
-              <span class="mode-x">Vous les importez depuis l'ordinateur.</span>
+              <span class="mode-x">Importez-les depuis l'ordinateur.</span>
             </span>
           </button>
         </div>
@@ -620,7 +620,7 @@ const doneTitle = computed(() => {
         </button>
       </template>
       <template v-else>
-        <button type="button" class="btn btn-lg" style="margin-left: auto" @click="restart">Ajouter une autre</button>
+        <button type="button" class="btn btn-lg" style="margin-left: auto" @click="restart">Ajouter une autre voiture</button>
         <button type="button" class="btn btn-primary btn-lg" @click="seeCar">Voir la voiture</button>
       </template>
     </template>

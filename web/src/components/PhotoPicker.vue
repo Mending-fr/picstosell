@@ -75,7 +75,7 @@ onBeforeUnmount(() => props.modelValue.forEach((p) => URL.revokeObjectURL(p.prev
       <button type="button" class="pick" :disabled="disabled" @click="input?.click()">choisissez-les</button>
       <input ref="input" type="file" accept="image/*" multiple class="sr-only" tabindex="-1" aria-hidden="true" @change="onPick" />
       <span class="muted" style="display: block; font-size: 13px; margin-top: 6px">
-        Toutes les photos, dans n'importe quel ordre : l'extérieur va dans le showroom, l'intérieur et les détails restent tels quels.
+        Ajoutez toutes les photos, dans n'importe quel ordre. Les vues extérieures sont placées dans le showroom. L'intérieur et les détails sont publiés tels quels.
       </span>
     </div>
     <p v-if="rejected" class="err" style="margin: 0">{{ rejected }}</p>
@@ -85,16 +85,16 @@ onBeforeUnmount(() => props.modelValue.forEach((p) => URL.revokeObjectURL(p.prev
           <img :src="p.preview" :alt="`Photo ${i + 1}`" />
           <span v-if="p.state === 'sending'" class="st"><span class="spinner" aria-hidden="true" /> Envoi…</span>
           <span v-else-if="p.state === 'done'" class="st ok">Envoyée</span>
-          <span v-else-if="p.state === 'error'" class="st ko">Échec</span>
+          <span v-else-if="p.state === 'error'" class="st ko">Échec de l'envoi</span>
         </div>
         <label class="lbl" style="font-size: 12px">
           <span class="sr-only">Angle de la photo {{ i + 1 }}</span>
           <select class="f f-sm" :value="p.slot" :disabled="disabled || p.state === 'done'" @change="setSlot(p, ($event.target as HTMLSelectElement).value)">
-            <option value="auto">L'IA reconnaît la photo</option>
+            <option value="auto">Reconnaissance automatique</option>
             <optgroup label="Extérieur (placée dans le showroom)">
               <option v-for="s in SHOTS" :key="s.key" :value="s.key">{{ s.label }}</option>
             </optgroup>
-            <optgroup label="Telle quelle">
+            <optgroup label="Publiée telle quelle">
               <option value="interior">Intérieur</option>
               <option value="detail">Détail (compteur, jantes…)</option>
             </optgroup>

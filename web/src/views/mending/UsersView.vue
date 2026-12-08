@@ -123,7 +123,7 @@ function menu(u: User): MenuItem[] {
           </tr>
         </tbody>
       </table>
-      <div v-if="users && !shown.length" class="empty">Personne dans cette liste.</div>
+      <div v-if="users && !shown.length" class="empty">Aucun utilisateur dans cette liste.</div>
     </div>
 
     <section v-if="invitations.length" class="col" style="gap: 10px" aria-labelledby="iv-t">
