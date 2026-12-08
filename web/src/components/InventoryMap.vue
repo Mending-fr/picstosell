@@ -15,19 +15,14 @@ let map: L.Map | null = null
 let layer: L.LayerGroup | null = null
 let tiles: L.TileLayer | null = null
 
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
+/** Point survolé : la fiche est dessinée au-dessus de la page (hors de la carte, pour ne pas être coupée). */
+const hover = ref<{ p: InventoryPlate; x: number; y: number } | null>(null)
 
-function card(p: InventoryPlate): string {
-  const img = p.image_url ?? p.vehicle?.cover_url
-  const label = p.vehicle?.label ?? 'Pas dans le parc'
-  return `<div class="im-card">
-    ${img ? `<img src="${esc(img)}" alt="" />` : ''}
-    <div class="im-body">
-      <span class="im-plate">${esc(p.vehicle?.plate ?? p.plate)}</span>
-      <span class="im-label">${esc(label)}</span>
-      <span class="im-meta">Vue ${p.seen} fois${p.image_url ? ' · photo du scan' : ''}</span>
-    </div>
-  </div>`
+function showCard(p: InventoryPlate, latlng: L.LatLng) {
+  if (!map || !el.value) return
+  const pt = map.latLngToContainerPoint(latlng)
+  const box = el.value.getBoundingClientRect()
+  hover.value = { p, x: box.left + pt.x, y: box.top + pt.y }
 }
 
 function setTiles() {
@@ -60,7 +55,8 @@ function draw() {
       fillColor: kind === 'found' ? '#1f9d55' : '#1f6feb',
       fillOpacity: 1,
     })
-    m.bindTooltip(card(p), { direction: 'top', offset: [0, -8], className: 'im-tip', opacity: 1 })
+    m.on('mouseover', () => showCard(p, m.getLatLng()))
+    m.on('mouseout', () => (hover.value = null))
     m.on('click', () => emit('open', p))
     m.addTo(layer!)
     pts.push([p.lat, p.lng])
@@ -74,13 +70,19 @@ onMounted(() => {
   if (!el.value) return
   map = L.map(el.value, { zoomControl: true, scrollWheelZoom: false })
   map.setView([46.6, 2.4], 5)
+  map.on('movestart zoomstart', () => (hover.value = null))
   setTiles()
   layer = L.layerGroup().addTo(map)
   draw()
 })
 watch(() => [props.found, props.unknown], draw)
 watch(satellite, setTiles)
-onBeforeUnmount(() => map?.remove())
+const hideOnScroll = () => (hover.value = null)
+window.addEventListener('scroll', hideOnScroll, true)
+onBeforeUnmount(() => {
+  window.removeEventListener('scroll', hideOnScroll, true)
+  map?.remove()
+})
 </script>
 
 <template>
@@ -92,6 +94,16 @@ onBeforeUnmount(() => map?.remove())
       <button type="button" class="btn-link" @click="satellite = !satellite">{{ satellite ? 'Voir le plan' : 'Voir la vue satellite' }}</button>
     </div>
   </div>
+  <Teleport to="body">
+    <div v-if="hover" class="im-card" :class="{ below: hover.y < 240 }" :style="{ left: `${hover.x}px`, top: `${hover.y}px` }" role="tooltip">
+      <img v-if="hover.p.image_url ?? hover.p.vehicle?.cover_url" :src="(hover.p.image_url ?? hover.p.vehicle?.cover_url)!" alt="" />
+      <div class="im-body">
+        <span class="im-plate">{{ hover.p.vehicle?.plate ?? hover.p.plate }}</span>
+        <span class="im-label">{{ hover.p.vehicle?.label ?? 'Pas dans le parc' }}</span>
+        <span class="im-meta">Vue {{ hover.p.seen }} fois{{ hover.p.image_url ? ' · photo du scan' : '' }}</span>
+      </div>
+    </div>
+  </Teleport>
 </template>
 
 <style scoped>
@@ -134,19 +146,24 @@ onBeforeUnmount(() => map?.remove())
 </style>
 
 <style>
-/* Fiche au survol d'un point (rendue par Leaflet hors du composant). */
-.im-tip {
-  padding: 0;
-  border: 0;
-  border-radius: 10px;
-  overflow: hidden;
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.22);
-}
+/* Fiche au survol d'un point : posée au-dessus du point, par-dessus toute la page. */
 .im-card {
+  position: fixed;
+  z-index: 1000;
+  transform: translate(-50%, calc(-100% - 14px));
+  pointer-events: none;
   display: flex;
   flex-direction: column;
   width: 200px;
+  background: #fff;
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.22);
   font-family: inherit;
+}
+/* Point trop près du haut de la fenêtre : la fiche passe sous le point. */
+.im-card.below {
+  transform: translate(-50%, 14px);
 }
 .im-card img {
   width: 200px;
