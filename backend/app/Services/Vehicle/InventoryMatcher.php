@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\DB;
 class InventoryMatcher
 {
     /**
-     * @param  list<array{plate:string, confidence:string, seen?:int}>  $found
+     * @param  list<array{plate:string, confidence:string, seen?:int, lat?:float|null, lng?:float|null}>  $found
      * @param  InventoryFrame|null  $frame  image où les plaques ont été lues ; null quand le téléphone les a lues lui-même
      */
     public function record(Inventory $inv, ?InventoryFrame $frame, array $found): void
@@ -29,6 +29,10 @@ class InventoryMatcher
                 $times = max(1, (int) ($f['seen'] ?? 1));
                 if ($same) {
                     $same->seen += $times;
+                    if (isset($f['lat'], $f['lng'])) {
+                        $same->lat = $f['lat'];
+                        $same->lng = $f['lng'];
+                    }
                     if ($f['confidence'] === 'high' && ! $same->sure) {
                         $same->sure = true;
                         $same->frame_id = $frame?->id ?? $same->frame_id;
@@ -46,6 +50,8 @@ class InventoryMatcher
                     'frame_id' => $frame?->id,
                     'seen' => $times,
                     'sure' => $f['confidence'] === 'high',
+                    'lat' => $f['lat'] ?? null,
+                    'lng' => $f['lng'] ?? null,
                 ]);
             });
         }

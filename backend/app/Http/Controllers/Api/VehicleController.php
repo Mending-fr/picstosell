@@ -82,7 +82,11 @@ class VehicleController extends Controller
 
     public function show(int $id)
     {
-        return $this->vehicle($id)->toApi(true);
+        $v = $this->vehicle($id);
+        // Dernière position connue sur le parking, notée pendant un inventaire.
+        $seen = \App\Models\InventoryPlate::where('vehicle_id', $v->id)->where('dismissed', false)->whereNotNull('lat')->latest('updated_at')->first();
+
+        return $v->toApi(true) + ['last_seen' => $seen ? ['at' => $seen->updated_at->toIso8601String(), 'lat' => $seen->lat, 'lng' => $seen->lng] : null];
     }
 
     public function update(Request $request, int $id)

@@ -33,17 +33,24 @@ class InventoryController extends Controller
         return $this->find($id)->toApi();
     }
 
-    public function frame(Request $request, int $id)
+    public function frame(Request $request, int $id, InventoryMatcher $matcher)
     {
         $inv = $this->find($id);
         abort_if($inv->status !== 'running', 422, 'Cet inventaire est terminé.');
         abort_if($inv->frames()->count() >= self::MAX_FRAMES, 422, "Nombre maximum d'images atteint pour cet inventaire.");
-        $request->validate(['file' => 'required|file|image|max:15360']);
+        $data = $request->validate(['file' => 'required|file|image|max:15360', 'plate' => 'nullable|string|max:20']);
         $img = Imaging::fit(Imaging::load($request->file('file')->get()), 1600);
         $path = "garages/{$inv->garage_id}/inventories/{$inv->id}/".Str::uuid().'.jpg';
         Media::put($path, Imaging::jpeg($img, 80));
-        $frame = $inv->frames()->create(['path' => $path, 'status' => 'pending']);
-        ReadInventoryFrame::dispatch($frame->id);
+        // Plaque déjà lue par le téléphone : la photo sert seulement de preuve, pas de lecture par l'IA.
+        $plate = isset($data['plate']) ? PlateReader::normalize($data['plate']) : null;
+        $frame = $inv->frames()->create(['path' => $path, 'status' => $plate ? 'done' : 'pending']);
+        if ($plate) {
+            $existing = $inv->plates()->where('plate', $plate)->first();
+            $existing ? $existing->update(['frame_id' => $frame->id]) : $matcher->record($inv, $frame, [['plate' => $plate, 'confidence' => 'high', 'seen' => 1]]);
+        } else {
+            ReadInventoryFrame::dispatch($frame->id);
+        }
 
         return response()->json(['frame_id' => $frame->id] + $inv->summary(), 201);
     }
@@ -57,6 +64,8 @@ class InventoryController extends Controller
             'plates' => 'required|array|min:1|max:200',
             'plates.*.plate' => 'required|string|max:20',
             'plates.*.seen' => 'nullable|integer|min:1|max:10000',
+            'plates.*.lat' => 'nullable|numeric|between:-90,90',
+            'plates.*.lng' => 'nullable|numeric|between:-180,180',
         ]);
         $found = [];
         foreach ($data['plates'] as $p) {
@@ -64,7 +73,7 @@ class InventoryController extends Controller
             if ($plate) {
                 $seen = (int) ($p['seen'] ?? 1);
                 // Lue au moins deux fois sur le téléphone : on la considère comme nette.
-                $found[] = ['plate' => $plate, 'confidence' => $seen >= 2 ? 'high' : 'low', 'seen' => $seen];
+                $found[] = ['plate' => $plate, 'confidence' => $seen >= 2 ? 'high' : 'low', 'seen' => $seen, 'lat' => $p['lat'] ?? null, 'lng' => $p['lng'] ?? null];
             }
         }
         $matcher->record($inv, null, $found);

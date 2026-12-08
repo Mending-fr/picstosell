@@ -107,6 +107,41 @@ class InventoryTest extends TestCase
         $this->postJson("/api/v1/inventories/{$id}/reads", ['plates' => [['plate' => 'AA-111-AA']]], $h)->assertStatus(422);
     }
 
+    public function test_position_photo_de_preuve_et_voiture_absente_deux_fois(): void
+    {
+        // Arrange : un parc de deux voitures, un premier tour où seule la Clio est vue.
+        Storage::fake('local');
+        $g = Garage::create(['name' => 'Valognes', 'status' => 'pilot']);
+        Sanctum::actingAs(User::create(['name' => 'Paul', 'email' => 'p@a.fr', 'password' => 'x', 'role' => 'photographer', 'garage_id' => $g->id]));
+        $clio = $g->vehicles()->create(['plate' => 'GX-553-WJ', 'make' => 'Renault', 'model' => 'Clio', 'status' => 'online']);
+        $zoe = $g->vehicles()->create(['plate' => 'CL-772-ZE', 'make' => 'Renault', 'model' => 'Zoe', 'status' => 'online']);
+        $h = ['X-Garage-Id' => $g->id];
+        $first = $this->postJson('/api/v1/inventories', [], $h)->json('id');
+        $this->postJson("/api/v1/inventories/{$first}/reads", ['plates' => [['plate' => 'GX-553-WJ', 'seen' => 2]]], $h)->assertOk();
+        $this->postJson("/api/v1/inventories/{$first}/finish", [], $h)->assertOk();
+        $this->travel(1)->minutes();
+
+        // Act : second tour, Clio vue avec sa position, plaque inconnue photographiée comme preuve.
+        $second = $this->postJson('/api/v1/inventories', [], $h)->json('id');
+        $this->postJson("/api/v1/inventories/{$second}/reads", ['plates' => [
+            ['plate' => 'GX-553-WJ', 'seen' => 2, 'lat' => 49.5101234, 'lng' => -1.4701234],
+            ['plate' => 'FB-301-QA', 'seen' => 4],
+        ]], $h)->assertOk();
+        $this->post("/api/v1/inventories/{$second}/frames", ['file' => $this->jpeg(), 'plate' => 'FB-301-QA'], $h + ['Accept' => 'application/json'])->assertCreated();
+        $res = $this->postJson("/api/v1/inventories/{$second}/finish", [], $h)->assertOk();
+
+        // Assert
+        $this->assertSame(0, $res->json('pending_frames'), 'la photo de preuve ne passe pas par la lecture IA');
+        $this->assertNotNull($res->json('unknown_list.0.image_url'));
+        $this->assertSame(4, $res->json('unknown_list.0.seen'));
+        $this->assertSame($zoe->id, $res->json('missing_list.0.id'));
+        $this->assertTrue($res->json('missing_list.0.missed_before'));
+        $this->assertEqualsWithDelta(49.5101234, $res->json('found_list.0.lat'), 0.000001);
+        $seen = $this->getJson("/api/v1/vehicles/{$clio->id}", $h)->assertOk()->json('last_seen');
+        $this->assertEqualsWithDelta(-1.4701234, $seen['lng'], 0.000001);
+        $this->assertNull($this->getJson("/api/v1/vehicles/{$zoe->id}", $h)->json('last_seen'));
+    }
+
     public function test_un_autre_garage_ne_voit_pas_l_inventaire(): void
     {
         $a = Garage::create(['name' => 'A', 'status' => 'pilot']);

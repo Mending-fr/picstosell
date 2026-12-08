@@ -11,7 +11,7 @@ class InventoryPlate extends Model
 
     protected function casts(): array
     {
-        return ['sure' => 'boolean', 'dismissed' => 'boolean'];
+        return ['sure' => 'boolean', 'dismissed' => 'boolean', 'lat' => 'float', 'lng' => 'float'];
     }
 
     public function vehicle(): BelongsTo

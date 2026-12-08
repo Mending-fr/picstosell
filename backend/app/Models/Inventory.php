@@ -43,6 +43,23 @@ class Inventory extends Model
         return $this->garage->vehicles()->whereNotIn('status', ['sold', 'archived'])->get();
     }
 
+    /**
+     * Voitures déjà absentes du tour terminé précédent (et qui existaient à ce moment-là) :
+     * deux inventaires de suite sans les voir, ça mérite une vérification.
+     *
+     * @return list<int>
+     */
+    public function missedBeforeIds(): array
+    {
+        $prev = self::where('garage_id', $this->garage_id)->where('status', 'done')->where('id', '<', $this->id)->latest('id')->first();
+        if (! $prev) {
+            return [];
+        }
+        $seen = $prev->plates()->where('dismissed', false)->whereNotNull('vehicle_id')->pluck('vehicle_id')->all();
+
+        return $this->garage->vehicles()->where('created_at', '<=', $prev->created_at)->whereNotIn('id', $seen)->pluck('id')->all();
+    }
+
     public function summary(): array
     {
         $plates = $this->plates()->where('dismissed', false)->get();
@@ -70,7 +87,8 @@ class Inventory extends Model
         $expected = $this->expectedVehicles()->sortBy('plate');
         $kept = $plates->where('dismissed', false);
         $seenIds = $kept->pluck('vehicle_id')->filter()->unique()->all();
-        $car = fn (Vehicle $v) => ['id' => $v->id, 'plate' => $v->plate, 'label' => trim($v->label().' '.($v->version ?? '')), 'status' => $v->status, 'cover_url' => Media::url($v->coverPath())];
+        $missedBefore = $this->missedBeforeIds();
+        $car = fn (Vehicle $v) => ['id' => $v->id, 'plate' => $v->plate, 'label' => trim($v->label().' '.($v->version ?? '')), 'status' => $v->status, 'cover_url' => Media::url($v->coverPath()), 'missed_before' => in_array($v->id, $missedBefore, true)];
         $plate = fn (InventoryPlate $p) => [
             'id' => $p->id,
             'plate' => $p->plate,
@@ -81,6 +99,8 @@ class Inventory extends Model
             'vehicle' => $p->vehicle ? $car($p->vehicle) : null,
             // Lu un peu différemment de la plaque enregistrée (0 pour O, un caractère d'écart…).
             'corrected' => $p->vehicle && $p->vehicle->plate !== $p->plate,
+            'lat' => $p->lat,
+            'lng' => $p->lng,
         ];
 
         return $this->summary() + [
