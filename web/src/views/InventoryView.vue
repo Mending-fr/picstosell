@@ -1,14 +1,16 @@
 <script setup lang="ts">
 // Résultat d'un inventaire : voitures pas vues, plaques hors parc, voitures retrouvées.
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { get, patch, post, errorMessage } from '../api'
 import { isManager, toast, refreshSidebar } from '../session'
 import { openAdd } from '../modals'
 import ImageViewer from '../components/ImageViewer.vue'
+import InventoryMap from '../components/InventoryMap.vue'
 import type { Inventory, InventoryCar, InventoryPlate } from '../types'
 
 const route = useRoute()
+const router = useRouter()
 const id = Number(route.params.id)
 const inv = ref<Inventory | null>(null)
 const error = ref('')
@@ -65,6 +67,13 @@ async function sold(c: InventoryCar) {
   }
 }
 
+const located = computed(() => (inv.value ? [...inv.value.found_list, ...inv.value.unknown_list].some((p) => p.lat != null && p.lng != null) : false))
+/** Clic sur un point : la fiche de la voiture, ou la photo du scan pour une plaque hors parc. */
+function openPoint(p: InventoryPlate) {
+  if (p.vehicle) router.push(`/vehicles/${p.vehicle.id}`)
+  else if (p.image_url) viewer.value = { url: p.image_url, label: p.plate }
+}
+
 /** Rattacher une plaque lue à une voiture pas vue (lecture trop différente pour être rapprochée seule). */
 const linkFor = ref<number | null>(null)
 async function link(p: InventoryPlate, vehicleId: string) {
@@ -98,6 +107,12 @@ async function link(p: InventoryPlate, vehicleId: string) {
         Lecture en cours : encore {{ inv.pending_frames }} image{{ inv.pending_frames > 1 ? 's' : '' }}. La page se met à jour toute seule.
       </p>
 
+      <section v-if="located" class="col" style="gap: 8px" aria-labelledby="map-t">
+        <h2 id="map-t">Sur le parking</h2>
+        <span class="muted small">Chaque point est une voiture lue pendant le tour, là où elle a été vue. Survolez un point pour voir la voiture.</span>
+        <InventoryMap :found="inv.found_list" :unknown="inv.unknown_list" @open="openPoint" />
+      </section>
+
       <section class="col" style="gap: 8px" aria-labelledby="mi-t">
         <h2 id="mi-t">Pas vues pendant le tour</h2>
         <span class="muted small">Dans votre parc, mais aucune plaque lue. Vendue sans être marquée, chez le carrossier, ou cachée par une autre voiture ?</span>
@@ -110,6 +125,7 @@ async function link(p: InventoryPlate, vehicleId: string) {
                     <img v-if="c.cover_url" :src="c.cover_url" alt="" class="thumb" />
                     <span v-else class="thumb ph" />
                     <RouterLink :to="`/vehicles/${c.id}`" class="car">{{ c.label }}</RouterLink>
+                    <span v-if="c.missed_before" class="badge-warn">Déjà pas vue au tour précédent</span>
                   </div>
                 </td>
                 <td><span class="plate">{{ c.plate }}</span></td>
@@ -251,6 +267,15 @@ async function link(p: InventoryPlate, vehicleId: string) {
 }
 .danger {
   color: var(--red-ink);
+}
+.badge-warn {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--amber-ink);
+  background: rgba(230, 160, 0, 0.12);
+  border-radius: 999px;
+  padding: 2px 8px;
+  white-space: nowrap;
 }
 @media (max-width: 640px) {
   .stats {

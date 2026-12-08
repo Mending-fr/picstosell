@@ -432,6 +432,8 @@ export interface InventoryCar {
   label: string
   status: VehicleStatus
   cover_url: string | null
+  /** Déjà pas vue au tour précédent. */
+  missed_before?: boolean
 }
 export interface InventoryPlate {
   id: number
@@ -442,6 +444,9 @@ export interface InventoryPlate {
   image_url: string | null
   vehicle: InventoryCar | null
   corrected: boolean
+  /** Où la plaque a été lue (téléphone), si la position était disponible. */
+  lat?: number | null
+  lng?: number | null
 }
 export interface InventorySummary {
   id: number
