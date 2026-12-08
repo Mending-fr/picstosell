@@ -9,6 +9,7 @@ use App\Services\Plate\PlateLookupService;
 use App\Services\Imaging;
 use App\Support\Badges;
 use App\Support\Media;
+use App\Services\Vehicle\Sightings;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use ZipArchive;
@@ -84,9 +85,9 @@ class VehicleController extends Controller
     {
         $v = $this->vehicle($id);
         // Dernière position connue sur le parking, notée pendant un inventaire.
-        $seen = \App\Models\InventoryPlate::where('vehicle_id', $v->id)->where('dismissed', false)->whereNotNull('lat')->latest('updated_at')->first();
+        $seen = Sightings::all($v->garage_id, $v->id)->last();
 
-        return $v->toApi(true) + ['last_seen' => $seen ? ['at' => $seen->updated_at->toIso8601String(), 'lat' => $seen->lat, 'lng' => $seen->lng] : null];
+        return $v->toApi(true) + ['last_seen' => $seen ? ['at' => $seen->at->toIso8601String(), 'lat' => $seen->lat, 'lng' => $seen->lng, 'location' => $seen->location] : null];
     }
 
     public function update(Request $request, int $id)
@@ -162,7 +163,7 @@ class VehicleController extends Controller
     {
         $v = $this->vehicle($id);
         $v->load(['photos', 'renders']);
-        $latest = $v->latestRendersByPhoto();
+        $latest = $v->shownRendersByPhoto();
         $tmp = tempnam(sys_get_temp_dir(), 'zip');
         $zip = new ZipArchive;
         $zip->open($tmp, ZipArchive::OVERWRITE);

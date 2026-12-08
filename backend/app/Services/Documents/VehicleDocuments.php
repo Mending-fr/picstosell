@@ -78,7 +78,7 @@ class VehicleDocuments
     private function photoPaths(Vehicle $v): array
     {
         $v->loadMissing(['photos', 'renders']);
-        $latest = $v->latestRendersByPhoto();
+        $latest = $v->shownRendersByPhoto();
         $out = [];
         foreach ($v->photos as $p) {
             if ($p->kind !== 'exterior') {

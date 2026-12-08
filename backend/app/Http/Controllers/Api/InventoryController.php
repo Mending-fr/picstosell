@@ -7,6 +7,9 @@ use App\Models\Inventory;
 use App\Services\Imaging;
 use App\Services\Vehicle\InventoryMatcher;
 use App\Services\Vehicle\PlateReader;
+use App\Services\Vehicle\Sightings;
+use Illuminate\Support\Carbon;
+use Illuminate\Validation\Rule;
 use App\Support\Media;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -18,14 +21,17 @@ class InventoryController extends Controller
 
     public function index()
     {
-        return ['data' => Inventory::where('garage_id', $this->garage()->id)->with('user', 'garage')->latest()->limit(30)->get()->map->summary()->values()];
+        $latest = Sightings::latest($this->garage()->id);
+
+        return ['data' => Inventory::where('garage_id', $this->garage()->id)->with('user', 'garage', 'location')->latest()->latest('id')->limit(30)->get()->map(fn (Inventory $i) => $i->summary($latest))->values()];
     }
 
     public function store(Request $request)
     {
-        $inv = Inventory::create(['garage_id' => $this->garage()->id, 'user_id' => $request->user()->id, 'status' => 'running']);
+        $data = $request->validate(['location_id' => ['nullable', 'integer', Rule::exists('inventory_locations', 'id')->where('garage_id', $this->garage()->id)]]);
+        $inv = Inventory::create(['garage_id' => $this->garage()->id, 'user_id' => $request->user()->id, 'status' => 'running', 'location_id' => $data['location_id'] ?? null]);
 
-        return response()->json($inv->load('garage')->toApi(), 201);
+        return response()->json($inv->load('garage', 'location')->toApi(), 201);
     }
 
     public function show(int $id)
@@ -47,7 +53,7 @@ class InventoryController extends Controller
         $frame = $inv->frames()->create(['path' => $path, 'status' => $plate ? 'done' : 'pending']);
         if ($plate) {
             $existing = $inv->plates()->where('plate', $plate)->first();
-            $existing ? $existing->update(['frame_id' => $frame->id]) : $matcher->record($inv, $frame, [['plate' => $plate, 'confidence' => 'high', 'seen' => 1]]);
+            $existing ? $existing->update(['frame_id' => $frame->id, 'seen_at' => now()]) : $matcher->record($inv, $frame, [['plate' => $plate, 'confidence' => 'high', 'seen' => 1]]);
         } else {
             ReadInventoryFrame::dispatch($frame->id);
         }
@@ -66,6 +72,8 @@ class InventoryController extends Controller
             'plates.*.seen' => 'nullable|integer|min:1|max:10000',
             'plates.*.lat' => 'nullable|numeric|between:-90,90',
             'plates.*.lng' => 'nullable|numeric|between:-180,180',
+            // Heure de la lecture sur le téléphone : elle peut être envoyée plus tard, quand le réseau revient.
+            'plates.*.at' => 'nullable|date',
         ]);
         $found = [];
         foreach ($data['plates'] as $p) {
@@ -73,7 +81,9 @@ class InventoryController extends Controller
             if ($plate) {
                 $seen = (int) ($p['seen'] ?? 1);
                 // Lue au moins deux fois sur le téléphone : on la considère comme nette.
-                $found[] = ['plate' => $plate, 'confidence' => $seen >= 2 ? 'high' : 'low', 'seen' => $seen, 'lat' => $p['lat'] ?? null, 'lng' => $p['lng'] ?? null];
+                // Une horloge de téléphone en avance ne doit pas l'emporter sur les lectures suivantes.
+                $at = isset($p['at']) ? Carbon::parse($p['at'])->min(now()) : now();
+                $found[] = ['plate' => $plate, 'confidence' => $seen >= 2 ? 'high' : 'low', 'seen' => $seen, 'lat' => $p['lat'] ?? null, 'lng' => $p['lng'] ?? null, 'at' => $at];
             }
         }
         $matcher->record($inv, null, $found);
@@ -107,6 +117,6 @@ class InventoryController extends Controller
 
     private function find(int $id): Inventory
     {
-        return Inventory::where('garage_id', $this->garage()->id)->with('garage', 'user')->findOrFail($id);
+        return Inventory::where('garage_id', $this->garage()->id)->with('garage', 'user', 'location')->findOrFail($id);
     }
 }

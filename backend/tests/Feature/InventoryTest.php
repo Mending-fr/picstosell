@@ -151,4 +151,53 @@ class InventoryTest extends TestCase
         Sanctum::actingAs(User::create(['name' => 'B', 'email' => 'b@a.fr', 'password' => 'x', 'role' => 'manager', 'garage_id' => $b->id]));
         $this->getJson("/api/v1/inventories/{$id}", ['X-Garage-Id' => $b->id])->assertNotFound();
     }
+
+    public function test_lieux_d_inventaire_et_derniere_position_d_une_voiture_deplacee(): void
+    {
+        // Arrange : deux lieux, deux voitures, un gérant qui crée les lieux.
+        $g = Garage::create(['name' => 'Valognes', 'status' => 'pilot']);
+        $other = Garage::create(['name' => 'Autre', 'status' => 'pilot']);
+        Sanctum::actingAs(User::create(['name' => 'Anne', 'email' => 'a@a.fr', 'password' => 'x', 'role' => 'manager', 'garage_id' => $g->id]));
+        $clio = $g->vehicles()->create(['plate' => 'GX-553-WJ', 'make' => 'Renault', 'model' => 'Clio', 'status' => 'online']);
+        $zoe = $g->vehicles()->create(['plate' => 'CL-772-ZE', 'make' => 'Renault', 'model' => 'Zoe', 'status' => 'online']);
+        $megane = $g->vehicles()->create(['plate' => 'EE-222-EE', 'make' => 'Renault', 'model' => 'Megane', 'status' => 'online']);
+        $h = ['X-Garage-Id' => $g->id];
+        $parc = $this->postJson('/api/v1/inventory-locations', ['name' => ' Parc '], $h)->assertCreated()->assertJsonPath('name', 'Parc')->json('id');
+        $atelier = $this->postJson('/api/v1/inventory-locations', ['name' => 'Atelier'], $h)->assertCreated()->json('id');
+        $this->postJson('/api/v1/inventory-locations', ['name' => 'Atelier'], $h)->assertStatus(422);
+        $this->patchJson("/api/v1/inventory-locations/{$atelier}", ['name' => 'Atelier mécanique'], $h)->assertOk();
+        $this->getJson('/api/v1/inventory-locations', $h)->assertJsonCount(2, 'data')->assertJsonPath('data.1.name', 'Atelier mécanique');
+        $foreign = \App\Models\InventoryLocation::create(['garage_id' => $other->id, 'name' => 'Ailleurs'])->id;
+        $this->postJson('/api/v1/inventories', ['location_id' => $foreign], $h)->assertStatus(422);
+
+        // Act : deux tours en même temps. La Clio est lue au parc à 10 h, puis à l'atelier à 10 h 20 ; la Zoe seulement à l'atelier.
+        $this->travelTo('2026-12-09 11:00:00');
+        $a = $this->postJson('/api/v1/inventories', ['location_id' => $parc], $h)->assertCreated()->assertJsonPath('location.name', 'Parc')->json('id');
+        $b = $this->postJson('/api/v1/inventories', ['location_id' => $atelier], $h)->assertCreated()->json('id');
+        // Les lectures de l'atelier arrivent avant celles du parc (téléphone hors réseau) : l'heure de lecture décide, pas l'ordre d'arrivée.
+        $this->postJson("/api/v1/inventories/{$b}/reads", ['plates' => [
+            ['plate' => 'GX-553-WJ', 'seen' => 2, 'at' => '2026-12-09T10:20:00Z'],
+            ['plate' => 'CL-772-ZE', 'seen' => 2, 'at' => '2026-12-09T10:25:00Z'],
+        ]], $h)->assertOk();
+        $this->postJson("/api/v1/inventories/{$a}/reads", ['plates' => [['plate' => 'GX-553-WJ', 'seen' => 2, 'at' => '2026-12-09T10:00:00Z']]], $h)->assertOk();
+        // Une relecture plus ancienne ne recule pas l'heure de la dernière lecture.
+        $this->postJson("/api/v1/inventories/{$a}/reads", ['plates' => [['plate' => 'GX-553-WJ', 'seen' => 1, 'at' => '2026-12-09T09:00:00Z']]], $h)->assertOk();
+
+        // Assert : au parc, la Clio est retrouvée puis signalée déplacée, la Zoe est ailleurs, la Megane manque.
+        $res = $this->postJson("/api/v1/inventories/{$a}/finish", [], $h)->assertOk()
+            ->assertJsonPath('found', 1)->assertJsonPath('elsewhere', 1)->assertJsonPath('missing', 1);
+        $this->assertSame('Atelier mécanique', $res->json('found_list.0.moved_to.location'));
+        $this->assertStringStartsWith('2026-12-09T10:00:00', $res->json('found_list.0.seen_at'));
+        $this->assertSame($zoe->id, $res->json('elsewhere_list.0.id'));
+        $this->assertSame('Atelier mécanique', $res->json('elsewhere_list.0.last_seen.location'));
+        $this->assertSame($megane->id, $res->json('missing_list.0.id'));
+        // À l'atelier, la Clio n'est pas « déplacée » : c'est sa lecture la plus récente.
+        $this->getJson("/api/v1/inventories/{$b}", $h)->assertJsonPath('found', 2)->assertJsonPath('found_list.1.moved_to', null)->assertJsonPath('elsewhere', 0)->assertJsonPath('missing', 1);
+        $this->getJson("/api/v1/vehicles/{$clio->id}", $h)->assertJsonPath('last_seen.location', 'Atelier mécanique');
+        $this->getJson('/api/v1/inventories', $h)->assertJsonPath('data.0.location.name', 'Atelier mécanique');
+
+        // Un lieu supprimé laisse ses inventaires en place.
+        $this->deleteJson("/api/v1/inventory-locations/{$atelier}", [], $h)->assertNoContent();
+        $this->getJson("/api/v1/inventories/{$b}", $h)->assertOk()->assertJsonPath('location', null);
+    }
 }

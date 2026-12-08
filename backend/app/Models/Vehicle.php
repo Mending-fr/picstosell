@@ -128,8 +128,8 @@ class Vehicle extends Model
     /** Photo de couverture : rendu validé de l'avant gauche, sinon premier rendu validé, sinon première photo. */
     public function coverPath(): ?string
     {
-        $renders = $this->relationLoaded('renders') ? $this->renders : $this->renders()->get();
-        $approved = $renders->whereNull('comparison_id')->where('status', 'approved')->filter(fn ($r) => $r->output_path);
+        $this->loadMissing('renders');
+        $approved = collect($this->shownRendersByPhoto())->filter(fn ($r) => $r->status === 'approved' && $r->output_path);
         $front = $approved->first(fn ($r) => $r->photo?->shot_key === 'front_left');
         if ($front || $approved->isNotEmpty()) {
             return ($front ?? $approved->first())->output_path;
@@ -143,7 +143,7 @@ class Vehicle extends Model
     public function publicImages(): array
     {
         $this->loadMissing(['photos', 'renders']);
-        $latest = $this->latestRendersByPhoto();
+        $latest = $this->shownRendersByPhoto();
         $images = [];
         foreach ($this->photos as $photo) {
             $r = $latest[$photo->id] ?? null;
@@ -167,6 +167,28 @@ class Vehicle extends Model
         $out = [];
         foreach ($this->renders->whereNull('comparison_id')->sortBy('id') as $r) {
             $out[$r->photo_id] = $r;
+        }
+
+        return $out;
+    }
+
+    /**
+     * Rendu à montrer pour chaque photo : le dernier, ou le dernier validé tant qu'un rendu plus récent
+     * est en cours, attend une validation ou a échoué. Une annonce en ligne garde ainsi ses photos pendant qu'on les refait.
+     */
+    public function shownRendersByPhoto(): array
+    {
+        $out = $this->latestRendersByPhoto();
+        $approved = [];
+        foreach ($this->renders->whereNull('comparison_id')->sortBy('id') as $r) {
+            if ($r->status === 'approved' && $r->output_path) {
+                $approved[$r->photo_id] = $r;
+            }
+        }
+        foreach ($out as $photoId => $r) {
+            if (! in_array($r->status, ['approved', 'kept_original'], true) && isset($approved[$photoId])) {
+                $out[$photoId] = $approved[$photoId];
+            }
         }
 
         return $out;

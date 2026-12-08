@@ -67,6 +67,9 @@ async function sold(c: InventoryCar) {
   }
 }
 
+const short = (iso: string) => new Date(iso).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
+const hour = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '')
+
 const located = computed(() => (inv.value ? [...inv.value.found_list, ...inv.value.unknown_list].some((p) => p.lat != null && p.lng != null) : false))
 /** Clic sur un point : la fiche de la voiture, ou la photo du scan pour une plaque hors parc. */
 function openPoint(p: InventoryPlate) {
@@ -89,7 +92,7 @@ async function link(p: InventoryPlate, vehicleId: string) {
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
       </RouterLink>
       <div class="col" style="gap: 2px; min-width: 0">
-        <h1>Inventaire du parc</h1>
+        <h1>{{ inv?.location ? `Inventaire : ${inv.location.name}` : 'Inventaire du parc' }}</h1>
         <span v-if="inv" class="muted small">{{ when }}{{ inv.user ? ` · ${inv.user}` : '' }} · {{ inv.frames }} image{{ inv.frames > 1 ? 's' : '' }}</span>
       </div>
     </header>
@@ -98,9 +101,10 @@ async function link(p: InventoryPlate, vehicleId: string) {
     <div v-if="!inv && !error" class="skel" style="height: 240px; border-radius: 12px" />
 
     <template v-if="inv">
-      <div class="stats">
+      <div class="stats" :class="{ four: inv.elsewhere }">
         <div class="stat"><span class="n ok">{{ inv.found }}</span><span class="muted small">voitures retrouvées</span></div>
         <div class="stat"><span class="n warn">{{ inv.missing }}</span><span class="muted small">non vues pendant le tour</span></div>
+        <div v-if="inv.elsewhere" class="stat"><span class="n">{{ inv.elsewhere }}</span><span class="muted small">dans un autre lieu</span></div>
         <div class="stat"><span class="n info">{{ inv.unknown }}</span><span class="muted small">plaques hors parc</span></div>
       </div>
       <p v-if="inv.pending_frames" class="alert alert-info" role="status" style="margin: 0">
@@ -136,6 +140,30 @@ async function link(p: InventoryPlate, vehicleId: string) {
             </tbody>
           </table>
           <div v-if="!inv.missing_list.length" class="empty">Toutes les voitures du parc ont été vues.</div>
+        </div>
+      </section>
+
+      <section v-if="inv.elsewhere_list.length" class="col" style="gap: 8px" aria-labelledby="el-t">
+        <h2 id="el-t">Dans un autre lieu</h2>
+        <span class="muted small">Voitures pas vues pendant ce tour, mais dont la dernière lecture vient d'un autre lieu. Elles ne sont pas comptées comme manquantes.</span>
+        <div class="table-wrap">
+          <table class="t">
+            <tbody>
+              <tr v-for="c in inv.elsewhere_list" :key="c.id">
+                <td>
+                  <div class="row" style="flex-wrap: nowrap; gap: 10px">
+                    <img v-if="c.cover_url" :src="c.cover_url" alt="" class="thumb" />
+                    <span v-else class="thumb ph" />
+                    <RouterLink :to="`/vehicles/${c.id}`" class="car">{{ c.label }}</RouterLink>
+                  </div>
+                </td>
+                <td><span class="plate">{{ c.plate }}</span></td>
+                <td v-if="c.last_seen" class="soft" style="text-align: right">
+                  <RouterLink :to="`/vehicles/inventaires/${c.last_seen.inventory_id}`" class="car" style="font-weight: 400">{{ c.last_seen.location }}, le {{ short(c.last_seen.at) }}</RouterLink>
+                </td>
+              </tr>
+            </tbody>
+          </table>
         </div>
       </section>
 
@@ -182,7 +210,10 @@ async function link(p: InventoryPlate, vehicleId: string) {
             <tr v-for="p in inv.found_list" :key="p.id">
               <td><RouterLink v-if="p.vehicle" :to="`/vehicles/${p.vehicle.id}`" class="car">{{ p.vehicle.label }}</RouterLink></td>
               <td><span class="plate">{{ p.vehicle?.plate ?? p.plate }}</span></td>
-              <td class="soft">{{ p.corrected ? `Lue « ${p.plate} », rapprochée de la plaque enregistrée` : `Vue ${p.seen} fois` }}</td>
+              <td class="soft">
+                {{ p.corrected ? `Lue « ${p.plate} », rapprochée de la plaque enregistrée` : `Vue ${p.seen} fois` }}{{ p.seen_at ? `, à ${hour(p.seen_at)}` : '' }}
+                <span v-if="p.moved_to" class="badge-warn" style="margin-left: 6px">Vue ensuite : {{ p.moved_to.location }}, le {{ short(p.moved_to.at) }}</span>
+              </td>
               <td style="text-align: right"><button type="button" class="btn-link" :disabled="busy === `p${p.id}`" @click="setPlate(p, { vehicle_id: null })">Ce n'est pas cette voiture</button></td>
             </tr>
           </tbody>
@@ -214,6 +245,9 @@ async function link(p: InventoryPlate, vehicleId: string) {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
+}
+.stats.four {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 .stat {
   background: #fff;
@@ -278,7 +312,8 @@ async function link(p: InventoryPlate, vehicleId: string) {
   white-space: nowrap;
 }
 @media (max-width: 640px) {
-  .stats {
+  .stats,
+  .stats.four {
     grid-template-columns: minmax(0, 1fr);
   }
   .acts {

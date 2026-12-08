@@ -18,7 +18,7 @@ class RenderLauncher
             ?? new AiConfig(['provider' => 'fake', 'model' => 'fake-composite', 'method' => 'B', 'quality' => '2K', 'unit_cost_usd' => 0]);
     }
 
-    public static function launch(Photo $photo, ?AiConfig $config = null, ?int $comparisonId = null, int $attempt = 1, ?string $testBackdrop = null): Render
+    public static function launch(Photo $photo, ?AiConfig $config = null, ?int $comparisonId = null, int $attempt = 1, ?string $testBackdrop = null, ?string $batch = null): Render
     {
         $config ??= self::configFor($photo);
         $render = Render::create([
@@ -29,6 +29,7 @@ class RenderLauncher
             // Essai de décor : le rendu ne remplace pas les photos de la voiture.
             'is_test' => $testBackdrop !== null,
             'backdrop' => $testBackdrop,
+            'batch' => $batch,
             'provider' => $config->provider,
             'model' => $config->model,
             'method' => $config->method,

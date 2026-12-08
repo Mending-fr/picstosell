@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Mon showroom : choisir le décor des photos (sa propre photo ou un décor Mending) et l'essayer sur une photo déjà envoyée.
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { get, post, put, errorMessage } from '../api'
 import { toast } from '../session'
 import BackdropTest, { type DecorChoice } from '../components/BackdropTest.vue'
@@ -22,6 +22,50 @@ async function load() {
 }
 onMounted(load)
 
+// Reprise de toutes les photos : on suit l'avancement tant que des photos sont en cours.
+const redoing = ref(false)
+const approving = ref(false)
+let timer: ReturnType<typeof setTimeout> | undefined
+watch(data, (d) => {
+  clearTimeout(timer)
+  if (d?.redo.running) timer = setTimeout(load, 5000)
+})
+onBeforeUnmount(() => clearTimeout(timer))
+
+const plural = (n: number, one: string, many: string) => `${n} ${n > 1 ? many : one}`
+const decorPhrase = computed(() => {
+  const name = choices.value.find((c) => c.key === data.value?.selected)?.label
+  return name ? `avec le décor « ${name} »` : 'avec le décor choisi'
+})
+
+async function redo() {
+  const r = data.value?.redo
+  if (!r?.photos) return
+  const msg = `Refaire ${plural(r.photos, 'photo', 'photos')} sur ${plural(r.vehicles, 'voiture', 'voitures')} ${decorPhrase.value} ?\n\nLes annonces en ligne gardent leurs photos actuelles jusqu'à ce que les nouvelles soient prêtes.`
+  if (!window.confirm(msg)) return
+  redoing.value = true
+  try {
+    data.value = await post<BackdropOptions>('/backdrop/redo')
+    toast('C\'est lancé. Vous pouvez quitter cette page, les photos se refont en arrière-plan.')
+  } catch (e) {
+    toast(errorMessage(e), 'error')
+  } finally {
+    redoing.value = false
+  }
+}
+
+async function approveRedo() {
+  approving.value = true
+  try {
+    data.value = await post<BackdropOptions>('/backdrop/redo/approve')
+    toast('Les nouvelles photos sont validées.')
+  } catch (e) {
+    toast(errorMessage(e), 'error')
+  } finally {
+    approving.value = false
+  }
+}
+
 const choices = computed<DecorChoice[]>(() => {
   const d = data.value
   if (!d) return []
@@ -37,7 +81,7 @@ async function choose(key: string) {
   saving.value = key
   try {
     data.value = await put<BackdropOptions>('/backdrop', { backdrop: key })
-    toast('Décor enregistré. Il servira pour les prochaines photos.')
+    toast('Décor enregistré. Il servira pour les prochaines photos. Pour l\'appliquer aux photos déjà faites, utilisez « Refaire toutes les photos » plus bas.')
   } catch (e) {
     toast(errorMessage(e), 'error')
   } finally {
@@ -109,6 +153,34 @@ async function upload(e: Event) {
       <p v-if="!data.library.length && !data.own.image_url" class="muted" style="margin: 0">Ajoutez la photo de votre showroom vide, prise à hauteur de poitrine, téléphone à l'horizontale.</p>
     </section>
 
+    <section class="panel col" style="gap: 12px" aria-labelledby="redo-t">
+      <h2 id="redo-t" class="h2">Refaire toutes les photos</h2>
+      <p class="muted" style="margin: 0">
+        Vous avez changé de décor, ou vous voulez un décor spécial le temps d'une offre ? Refaites en une fois les photos des voitures de votre parc {{ decorPhrase }}.
+        Les voitures vendues et les photos que vous avez gardées telles quelles ne sont pas touchées.
+      </p>
+      <div v-if="data.redo.running" class="col" style="gap: 6px" role="status">
+        <div class="bar"><span :style="{ width: `${data.redo.last ? Math.round((data.redo.last.done / data.redo.last.total) * 100) : 0}%` }" /></div>
+        <span class="muted small">{{ data.redo.last?.done ?? 0 }} sur {{ data.redo.last?.total ?? data.redo.running }} photos refaites. Vous pouvez quitter cette page.</span>
+      </div>
+      <template v-else>
+        <p v-if="data.redo.last?.failed" class="alert alert-error" style="margin: 0">
+          {{ plural(data.redo.last.failed, 'photo n\'a pas pu être refaite', 'photos n\'ont pas pu être refaites') }}. L'ancienne photo reste en place ; vous pouvez relancer.
+        </p>
+        <div v-if="data.redo.last?.to_review" class="row" style="gap: 10px; flex-wrap: wrap">
+          <span>{{ plural(data.redo.last.to_review, 'nouvelle photo attend', 'nouvelles photos attendent') }} votre validation. Les annonces montrent encore les anciennes.</span>
+          <button type="button" class="btn btn-primary btn-sm" :disabled="approving" @click="approveRedo">{{ approving ? 'Validation…' : 'Tout valider' }}</button>
+          <RouterLink to="/vehicles" class="btn-link">Les vérifier voiture par voiture</RouterLink>
+        </div>
+        <div class="row" style="gap: 10px; flex-wrap: wrap">
+          <button type="button" class="btn" :disabled="redoing || !data.redo.photos" @click="redo">
+            {{ redoing ? 'Lancement…' : data.redo.photos ? `Refaire ${plural(data.redo.photos, 'photo', 'photos')} (${plural(data.redo.vehicles, 'voiture', 'voitures')})` : 'Refaire toutes les photos' }}
+          </button>
+          <span v-if="!data.redo.photos" class="muted small">Aucune photo à refaire pour le moment.</span>
+        </div>
+      </template>
+    </section>
+
     <section class="panel col" style="gap: 14px" aria-labelledby="test-t">
       <h2 id="test-t" class="h2">Faire un essai</h2>
       <BackdropTest :choices="choices" :initial="data.selected === 'none' ? 'own' : data.selected" />
@@ -126,6 +198,20 @@ async function upload(e: Event) {
 }
 .small {
   font-size: 12px;
+}
+.bar {
+  height: 8px;
+  border-radius: 999px;
+  background: #ececec;
+  overflow: hidden;
+  max-width: 420px;
+}
+.bar span {
+  display: block;
+  height: 100%;
+  background: var(--ink);
+  border-radius: 999px;
+  transition: width 0.4s;
 }
 .grid {
   display: grid;

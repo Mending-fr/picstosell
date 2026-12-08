@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\Admin\SiteThemeController;
 use App\Http\Controllers\Api\Admin\UserAdminController;
 use App\Http\Controllers\Api\InvitationController;
 use App\Http\Controllers\Api\InventoryController;
+use App\Http\Controllers\Api\InventoryLocationController;
 use App\Http\Controllers\Api\Admin\OverviewController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\DashboardController;
@@ -76,6 +77,7 @@ Route::prefix('v1')->group(function () {
             Route::get('lookup/plate/{plate}', [VehicleController::class, 'lookup']);
             Route::post('lookup/registration', [RegistrationController::class, 'read'])->middleware('throttle:20,1');
             // Inventaire du parc (appli mobile, ouvert aux employés)
+            Route::get('inventory-locations', [InventoryLocationController::class, 'index']);
             Route::get('inventories', [InventoryController::class, 'index']);
             Route::post('inventories', [InventoryController::class, 'store']);
             Route::get('inventories/{id}', [InventoryController::class, 'show'])->whereNumber('id');
@@ -106,9 +108,15 @@ Route::prefix('v1')->group(function () {
                 Route::post('renders/{id}/approve', [RenderController::class, 'approve'])->whereNumber('id');
                 Route::post('renders/{id}/keep-original', [RenderController::class, 'keepOriginal'])->whereNumber('id');
 
+                Route::post('inventory-locations', [InventoryLocationController::class, 'store']);
+                Route::patch('inventory-locations/{id}', [InventoryLocationController::class, 'update'])->whereNumber('id');
+                Route::delete('inventory-locations/{id}', [InventoryLocationController::class, 'destroy'])->whereNumber('id');
+
                 Route::get('showrooms', [ShowroomController::class, 'index']);
                 Route::get('backdrop', [BackdropChoiceController::class, 'index']);
                 Route::put('backdrop', [BackdropChoiceController::class, 'choose']);
+                Route::post('backdrop/redo', [BackdropChoiceController::class, 'redo'])->middleware('throttle:6,1');
+                Route::post('backdrop/redo/approve', [BackdropChoiceController::class, 'approveRedo']);
                 Route::get('backdrop/photos', [BackdropChoiceController::class, 'photos']);
                 Route::post('backdrop/test', [BackdropChoiceController::class, 'test']);
                 Route::get('backdrop/test/{id}', [BackdropChoiceController::class, 'show'])->whereNumber('id');

@@ -417,6 +417,16 @@ export interface BackdropOptions {
   chosen: string | null
   own: { shot_id: number | null; image_url: string | null }
   library: Backdrop[]
+  redo: BackdropRedo
+}
+/** Refaire toutes les photos du parc avec le décor choisi. */
+export interface BackdropRedo {
+  /** Photos qu'une reprise toucherait, et le nombre de voitures concernées. */
+  photos: number
+  vehicles: number
+  /** Photos encore en cours dans la dernière reprise. */
+  running: number
+  last: { at: string; total: number; done: number; to_review: number; failed: number } | null
 }
 export interface TestPhoto {
   id: number
@@ -434,6 +444,17 @@ export interface InventoryCar {
   cover_url: string | null
   /** Déjà pas vue au tour précédent. */
   missed_before?: boolean
+  /** Dernière lecture de la plaque, quand elle vient d'un autre lieu. */
+  last_seen?: InventorySighting
+}
+export interface InventoryLocation {
+  id: number
+  name: string
+}
+export interface InventorySighting {
+  location: string | null
+  at: string
+  inventory_id: number
 }
 export interface InventoryPlate {
   id: number
@@ -447,11 +468,16 @@ export interface InventoryPlate {
   /** Où la plaque a été lue (téléphone), si la position était disponible. */
   lat?: number | null
   lng?: number | null
+  /** Heure de la dernière lecture de la plaque pendant ce tour. */
+  seen_at: string | null
+  /** Voiture relue plus tard dans un autre lieu. */
+  moved_to: InventorySighting | null
 }
 export interface InventorySummary {
   id: number
   status: 'running' | 'done'
   user: string | null
+  location: InventoryLocation | null
   created_at: string | null
   finished_at: string | null
   frames: number
@@ -459,10 +485,13 @@ export interface InventorySummary {
   found: number
   unknown: number
   missing: number
+  /** Pas vues pendant ce tour, mais lues en dernier dans un autre lieu. */
+  elsewhere: number
 }
 export interface Inventory extends InventorySummary {
   found_list: InventoryPlate[]
   unknown_list: InventoryPlate[]
   missing_list: InventoryCar[]
+  elsewhere_list: InventoryCar[]
   dismissed_list: InventoryPlate[]
 }

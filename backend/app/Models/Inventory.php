@@ -2,10 +2,12 @@
 
 namespace App\Models;
 
+use App\Services\Vehicle\Sightings;
 use App\Support\Media;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Collection;
 
 /** Inventaire du parc : les plaques lues pendant un tour, comparées aux voitures du garage. */
 class Inventory extends Model
@@ -25,6 +27,11 @@ class Inventory extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function location(): BelongsTo
+    {
+        return $this->belongsTo(InventoryLocation::class, 'location_id');
     }
 
     public function frames(): HasMany
@@ -51,7 +58,10 @@ class Inventory extends Model
      */
     public function missedBeforeIds(): array
     {
-        $prev = self::where('garage_id', $this->garage_id)->where('status', 'done')->where('id', '<', $this->id)->latest('id')->first();
+        // On compare au tour précédent du même lieu : l'atelier ne dit rien du parc.
+        $prev = self::where('garage_id', $this->garage_id)->where('status', 'done')->where('id', '<', $this->id)
+            ->where(fn ($q) => $this->location_id ? $q->where('location_id', $this->location_id) : $q->whereNull('location_id'))
+            ->latest('id')->first();
         if (! $prev) {
             return [];
         }
@@ -60,27 +70,44 @@ class Inventory extends Model
         return $this->garage->vehicles()->where('created_at', '<=', $prev->created_at)->whereNotIn('id', $seen)->pluck('id')->all();
     }
 
-    public function summary(): array
+    /**
+     * Pour chaque voiture, sa dernière lecture si elle a eu lieu dans un autre lieu que celui de ce tour.
+     *
+     * @return Collection<int, object> indexée par identifiant de voiture
+     */
+    private function elsewhere(?Collection $latest = null): Collection
+    {
+        $latest ??= Sightings::latest($this->garage_id);
+
+        return $latest->filter(fn ($s) => $s->inventory_id !== $this->id && $s->location_id !== null && $s->location_id !== $this->location_id);
+    }
+
+    /** @param  Collection<int, object>|null  $latest  dernières lectures du garage, quand l'appelant les a déjà */
+    public function summary(?Collection $latest = null): array
     {
         $plates = $this->plates()->where('dismissed', false)->get();
         $expected = $this->expectedVehicles();
         $seenIds = $plates->pluck('vehicle_id')->filter()->unique();
+        $notSeen = $expected->whereNotIn('id', $seenIds);
+        $elsewhere = $notSeen->whereIn('id', $this->elsewhere($latest)->keys())->count();
 
         return [
             'id' => $this->id,
             'status' => $this->status,
             'user' => $this->user?->name,
+            'location' => $this->location?->toApi(),
             'created_at' => $this->created_at?->toIso8601String(),
             'finished_at' => $this->finished_at?->toIso8601String(),
             'frames' => $this->frames()->count(),
             'pending_frames' => $this->frames()->where('status', 'pending')->count(),
             'found' => $expected->whereIn('id', $seenIds)->count(),
             'unknown' => $plates->whereNull('vehicle_id')->count(),
-            'missing' => $expected->whereNotIn('id', $seenIds)->count(),
+            'missing' => $notSeen->count() - $elsewhere,
+            'elsewhere' => $elsewhere,
         ];
     }
 
-    /** Détail : les trois listes. */
+    /** Détail : les listes. */
     public function toApi(): array
     {
         $plates = $this->plates()->with(['vehicle', 'frame'])->orderBy('plate')->get();
@@ -88,25 +115,39 @@ class Inventory extends Model
         $kept = $plates->where('dismissed', false);
         $seenIds = $kept->pluck('vehicle_id')->filter()->unique()->all();
         $missedBefore = $this->missedBeforeIds();
+        $latest = Sightings::latest($this->garage_id);
+        $elsewhere = $this->elsewhere($latest);
+        $where = fn (object $s) => ['location' => $s->location, 'at' => $s->at->toIso8601String(), 'inventory_id' => $s->inventory_id];
         $car = fn (Vehicle $v) => ['id' => $v->id, 'plate' => $v->plate, 'label' => trim($v->label().' '.($v->version ?? '')), 'status' => $v->status, 'cover_url' => Media::url($v->coverPath()), 'missed_before' => in_array($v->id, $missedBefore, true)];
-        $plate = fn (InventoryPlate $p) => [
-            'id' => $p->id,
-            'plate' => $p->plate,
-            'seen' => $p->seen,
-            'sure' => $p->sure,
-            'dismissed' => $p->dismissed,
-            'image_url' => $p->frame ? Media::url($p->frame->path) : null,
-            'vehicle' => $p->vehicle ? $car($p->vehicle) : null,
-            // Lu un peu différemment de la plaque enregistrée (0 pour O, un caractère d'écart…).
-            'corrected' => $p->vehicle && $p->vehicle->plate !== $p->plate,
-            'lat' => $p->lat,
-            'lng' => $p->lng,
-        ];
+        $plate = function (InventoryPlate $p) use ($car, $elsewhere, $where) {
+            $at = $p->seen_at ?? $p->updated_at;
+            $later = $p->vehicle_id ? $elsewhere->get($p->vehicle_id) : null;
 
-        return $this->summary() + [
+            return [
+                'id' => $p->id,
+                'plate' => $p->plate,
+                'seen' => $p->seen,
+                'seen_at' => $at?->toIso8601String(),
+                'sure' => $p->sure,
+                'dismissed' => $p->dismissed,
+                'image_url' => $p->frame ? Media::url($p->frame->path) : null,
+                'vehicle' => $p->vehicle ? $car($p->vehicle) : null,
+                // Lu un peu différemment de la plaque enregistrée (0 pour O, un caractère d'écart…).
+                'corrected' => $p->vehicle && $p->vehicle->plate !== $p->plate,
+                'lat' => $p->lat,
+                'lng' => $p->lng,
+                // Revue plus tard dans un autre lieu : la voiture a été déplacée depuis ce tour.
+                'moved_to' => $later && $at && $later->at->gt($at) ? $where($later) : null,
+            ];
+        };
+        $notSeen = $expected->filter(fn ($v) => ! in_array($v->id, $seenIds, true));
+
+        return $this->summary($latest) + [
             'found_list' => $kept->whereNotNull('vehicle_id')->map($plate)->values(),
             'unknown_list' => $kept->whereNull('vehicle_id')->map($plate)->values(),
-            'missing_list' => $expected->filter(fn ($v) => ! in_array($v->id, $seenIds, true))->map($car)->values(),
+            'missing_list' => $notSeen->reject(fn ($v) => $elsewhere->has($v->id))->map($car)->values(),
+            // Pas vues pendant ce tour, mais leur dernière lecture vient d'un autre lieu.
+            'elsewhere_list' => $notSeen->filter(fn ($v) => $elsewhere->has($v->id))->map(fn ($v) => $car($v) + ['last_seen' => $where($elsewhere->get($v->id))])->values(),
             'dismissed_list' => $plates->where('dismissed', true)->map($plate)->values(),
         ];
     }

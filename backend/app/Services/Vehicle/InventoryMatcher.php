@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\DB;
 class InventoryMatcher
 {
     /**
-     * @param  list<array{plate:string, confidence:string, seen?:int, lat?:float|null, lng?:float|null}>  $found
+     * @param  list<array{plate:string, confidence:string, seen?:int, lat?:float|null, lng?:float|null, at?:\DateTimeInterface|null}>  $found
      * @param  InventoryFrame|null  $frame  image où les plaques ont été lues ; null quand le téléphone les a lues lui-même
      */
     public function record(Inventory $inv, ?InventoryFrame $frame, array $found): void
@@ -27,9 +27,15 @@ class InventoryMatcher
                 $same = $existing->first(fn ($p) => $p->plate === $f['plate'])
                     ?? $existing->first(fn ($p) => PlateReader::similar($p->plate, $f['plate']));
                 $times = max(1, (int) ($f['seen'] ?? 1));
+                $at = $f['at'] ?? now();
                 if ($same) {
                     $same->seen += $times;
-                    if (isset($f['lat'], $f['lng'])) {
+                    // Les lectures peuvent arriver dans le désordre (téléphone hors réseau) : la plus récente donne la position.
+                    $newer = ! $same->seen_at || $same->seen_at->lte($at);
+                    if ($newer) {
+                        $same->seen_at = $at;
+                    }
+                    if ($newer && isset($f['lat'], $f['lng'])) {
                         $same->lat = $f['lat'];
                         $same->lng = $f['lng'];
                     }
@@ -52,6 +58,7 @@ class InventoryMatcher
                     'sure' => $f['confidence'] === 'high',
                     'lat' => $f['lat'] ?? null,
                     'lng' => $f['lng'] ?? null,
+                    'seen_at' => $at,
                 ]);
             });
         }
