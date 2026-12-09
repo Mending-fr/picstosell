@@ -1,7 +1,7 @@
 // État partagé de la session : utilisateur, garage courant, compteurs de la barre latérale.
 import { reactive, computed } from 'vue'
 import { auth, get, post } from './api'
-import type { Garage, GarageSummary, MeResponse, User } from './types'
+import type { AppContext, Garage, GarageSummary, MeResponse, Perm, User } from './types'
 
 interface SessionState {
   user: User | null
@@ -18,6 +18,9 @@ interface SessionState {
   toReview: number
   usage: { vehicles_month: number; quota: number; visible?: boolean } | null
   toast: { text: string; kind: 'ok' | 'error'; id: number } | null
+  /** Activités ouvertes et droits de la personne dans le garage courant. */
+  context: AppContext | null
+  group: { id: number; name: string } | null
 }
 
 export const session = reactive<SessionState>({
@@ -31,36 +34,61 @@ export const session = reactive<SessionState>({
   toReview: 0,
   usage: null,
   toast: null,
+  context: null,
+  group: null,
 })
 
 export const isSuper = computed(() => session.user?.role === 'super_admin')
-export const isManager = computed(() => session.user?.role === 'manager' || session.user?.role === 'super_admin')
+export const isManager = computed(() => ['manager', 'group_admin', 'super_admin'].includes(session.user?.role ?? ''))
+export const isGroupAdmin = computed(() => session.user?.role === 'group_admin')
+
+/** La personne a-t-elle ce droit dans le garage courant (activité ouverte comprise) ? */
+export function can(...perms: Perm[]): boolean {
+  const p = session.context?.permissions ?? []
+  return perms.some((x) => p.includes(x))
+}
 export const isPhotographer = computed(() => session.user?.role === 'photographer')
 
 /** Garage courant (résumé) pour le sélecteur. */
 export const currentGarage = computed<GarageSummary | null>(() => {
-  const id = isSuper.value ? session.garageId : session.user?.garage_id
+  const id = session.garageId
   if (!id) return null
   return session.garages.find((g) => g.id === id) ?? null
 })
 
-export const hasGarage = computed(() => (isSuper.value ? !!session.garageId && !!currentGarage.value : !!session.user?.garage_id))
+export const hasGarage = computed(() => !!session.garageId && !!currentGarage.value)
 
 export async function loadMe(): Promise<void> {
   const me = await get<MeResponse>('/me')
   session.user = me.user
   session.garages = me.garages
+  session.group = me.group ?? null
+  // Garage choisi précédemment : on vérifie qu'il est encore accessible.
+  if (auth.garageId && !me.garages.some((g) => g.id === auth.garageId)) auth.setGarageId(null)
   if (me.user.role === 'super_admin') {
-    // Garage choisi précédemment : on vérifie qu'il existe encore.
-    if (auth.garageId && !me.garages.some((g) => g.id === auth.garageId)) auth.setGarageId(null)
     session.garageId = auth.garageId
     session.garage = null
     if (auth.garageId) await loadGarage()
   } else {
-    session.garage = me.garage
+    // Plusieurs garages (groupe, renfort) : le dernier choisi, sinon le garage de la personne.
+    const id = auth.garageId ?? me.garage?.id ?? me.garages[0]?.id ?? null
+    auth.setGarageId(id)
+    session.garageId = id
+    session.garage = me.garage && me.garage.id === id ? me.garage : null
+    if (id && !session.garage && isManager.value) await loadGarage()
   }
+  if (session.garageId) await loadContext()
   session.loaded = true
   refreshSidebar()
+}
+
+/** Droits et activités du garage courant. */
+export async function loadContext(): Promise<void> {
+  try {
+    session.context = await get<AppContext>('/context')
+  } catch {
+    session.context = null
+  }
 }
 
 /** Recharge la fiche complète du garage courant (super-admin). */
@@ -108,8 +136,10 @@ export async function switchGarage(id: number | null): Promise<void> {
   session.usage = null
   session.newLeads = 0
   session.toReview = 0
+  session.context = null
   if (id) {
-    await loadGarage()
+    if (isManager.value) await loadGarage()
+    await loadContext()
     refreshSidebar()
   }
   session.viewKey++
@@ -142,6 +172,8 @@ export function clearSession() {
   session.user = null
   session.garage = null
   session.garages = []
+  session.context = null
+  session.group = null
   session.loaded = false
 }
 

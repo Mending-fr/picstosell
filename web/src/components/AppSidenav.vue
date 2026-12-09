@@ -3,7 +3,7 @@
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import AppIcon from './AppIcon.vue'
-import { session, isManager } from '../session'
+import { session, isManager, can } from '../session'
 
 const props = defineProps<{ variant: 'garage' | 'mending'; open: boolean }>()
 const emit = defineEmits<{ close: [] }>()
@@ -34,6 +34,7 @@ const items = computed<Item[]>(() => {
       { to: '/mending/comparisons', label: 'Comparer les modèles IA', icon: 'flask', match: /^\/mending\/comparisons/ },
       { to: '/mending/models', label: 'Réglages photo IA', icon: 'sliders', match: /^\/mending\/models/ },
       { to: '/mending/backdrops', label: 'Décors', icon: 'image', match: /^\/mending\/backdrops/ },
+      { to: '/mending/groups', label: 'Groupes', icon: 'network', match: /^\/mending\/groups/ },
       { to: '/mending/users', label: 'Utilisateurs', icon: 'users', match: /^\/mending\/users/ },
     ]
   }
@@ -46,15 +47,21 @@ const items = computed<Item[]>(() => {
       match: /^\/vehicles/,
       badge: isManager.value ? session.toReview : undefined,
       title: 'Voitures à vérifier',
-      subs: isManager.value
-        ? [
-            { to: { path: '/vehicles', query: { status: 'to_review' } }, label: 'À vérifier', on: () => route.path === '/vehicles' && status.value === 'to_review', badge: session.toReview },
-            { to: { path: '/vehicles', query: { status: 'sold' } }, label: 'Vendues', on: () => route.path === '/vehicles' && status.value === 'sold' },
-            { to: '/vehicles/inventaires', label: 'Inventaires', on: () => route.path.startsWith('/vehicles/inventaires') },
-          ]
-        : undefined,
+      subs: [
+        ...(isManager.value
+          ? [
+              { to: { path: '/vehicles', query: { status: 'to_review' } }, label: 'À vérifier', on: () => route.path === '/vehicles' && status.value === 'to_review', badge: session.toReview },
+              { to: { path: '/vehicles', query: { status: 'sold' } }, label: 'Vendues', on: () => route.path === '/vehicles' && status.value === 'sold' },
+            ]
+          : []),
+        { to: { path: '/vehicles', query: { status: 'stock' } }, label: 'Hors showroom', on: () => route.path === '/vehicles' && status.value === 'stock' },
+        ...(can('inventory.simple') ? [{ to: '/vehicles/inventaires', label: 'Inventaires simples', on: () => route.path.startsWith('/vehicles/inventaires') }] : []),
+      ],
     },
   ]
+  if (can('inventory.full.manage', 'inventory.full.declare')) {
+    list.push({ to: '/inventaires', label: 'Inventaire complet', icon: 'clipboard', match: /^\/inventaires/ })
+  }
   if (isManager.value) {
     list.push(
       { to: '/leads', label: 'Demandes', icon: 'inbox', match: /^\/leads/, badge: session.newLeads, title: 'Nouvelles demandes' },
@@ -87,7 +94,10 @@ function isOn(i: Item) {
       </template>
     </template>
     <div class="grow" />
-    <RouterLink v-if="variant === 'garage' && isManager" to="/settings" class="ni" :class="{ on: route.path.startsWith('/settings') }">
+    <RouterLink v-if="variant === 'garage' && can('settings.group') && session.context?.garage.group_id" to="/groupe" class="ni" :class="{ on: route.path.startsWith('/groupe') }">
+      <AppIcon name="network" class="ic" /><span>{{ session.context?.garage.group_name ?? 'Groupe' }}</span>
+    </RouterLink>
+    <RouterLink v-if="variant === 'garage' && (isManager || can('settings.users', 'settings.locations'))" to="/settings" class="ni" :class="{ on: route.path.startsWith('/settings') }">
       <AppIcon name="settings" class="ic" /><span>Réglages</span>
     </RouterLink>
   </nav>

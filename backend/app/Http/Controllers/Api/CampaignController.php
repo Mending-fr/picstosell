@@ -228,6 +228,30 @@ class CampaignController extends Controller
 
     // ----- Équipes -----
 
+    /** De quoi composer les équipes : personnes qui peuvent compter dans un garage de l'inventaire, lieux et zones de chaque garage. */
+    public function setup(int $id)
+    {
+        $c = $this->find($id);
+        $garages = $c->garages;
+        $ids = $garages->pluck('id');
+        $groupIds = $garages->pluck('group_id')->filter()->unique();
+        $candidates = User::where(fn ($q) => $q->whereIn('garage_id', $ids)
+            ->orWhereHas('extraGarages', fn ($e) => $e->whereIn('garages.id', $ids))
+            ->orWhere(fn ($g) => $g->where('role', 'group_admin')->whereIn('group_id', $groupIds)))
+            ->orderBy('name')->get();
+        $people = $candidates->map(function (User $u) use ($garages) {
+            $where = $garages->filter(fn ($g) => $u->canAccessGarage($g) && Permissions::has($u, $g, 'inventory.full.count'))->pluck('id')->values();
+
+            return ['id' => $u->id, 'name' => $u->name, 'role_label' => User::ROLE_LABELS[$u->role] ?? $u->role, 'garage_ids' => $where];
+        })->filter(fn ($p) => $p['garage_ids']->isNotEmpty())->values();
+
+        return [
+            'people' => $people,
+            'locations' => $garages->mapWithKeys(fn ($g) => [$g->id => InventoryLocation::visibleFrom($g)->with('zones')->orderBy('position')->get()->map->toApi()->values()]),
+            'garages' => $garages->map(fn ($g) => ['id' => $g->id, 'name' => $g->name])->values(),
+        ];
+    }
+
     public function storeTeam(Request $request, int $id)
     {
         $c = $this->find($id);
@@ -338,7 +362,9 @@ class CampaignController extends Controller
             'campaign' => $c->summary(),
             'expected' => $expected->count(),
             'seen' => $last->filter(fn ($r, $vid) => $expected->contains('vehicle_id', $vid))->count(),
-            'unknown_reads' => $last->filter(fn ($r, $vid) => ! $expected->contains('vehicle_id', $vid))->count(),
+            // Véhicules connus mais non attendus, plus identifiants lus qui ne correspondent à aucun véhicule.
+            'unknown_reads' => $last->filter(fn ($r, $vid) => ! $expected->contains('vehicle_id', $vid))->count()
+                + InventoryRead::where('campaign_id', $c->id)->whereNull('vehicle_id')->distinct()->count('identifier'),
             'garages' => $garages,
             'teams' => $teams,
             'recent' => $recent,

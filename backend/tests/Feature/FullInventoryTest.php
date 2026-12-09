@@ -175,6 +175,12 @@ class FullInventoryTest extends TestCase
         $this->assertFalse(Vehicle::where('vin', 'WAUZZZGY0RA000001')->first()->in_showroom);
         $this->assertSame($this->stlo->id, Vehicle::where('vin', 'WAUZZZGY0RA000003')->first()->garage_id);
 
+        // Personnes proposées pour les équipes : celles qui peuvent compter dans un garage de l'inventaire.
+        $setup = $this->getJson("/api/v1/campaigns/{$c}/setup", $this->h($this->ifs))->assertOk();
+        $bruno = collect($setup->json('people'))->firstWhere('id', $this->counterB->id);
+        $this->assertEqualsCanonicalizing([$this->ifs->id, $this->stlo->id], $bruno['garage_ids']);
+        $this->assertCount(1, $setup->json("locations.{$this->ifs->id}"));
+
         // Équipes : Alice + Bruno sur les zones d'Ifs, Bruno seul sur St Lo.
         $this->postJson("/api/v1/campaigns/{$c}/start", [], $this->h($this->ifs))->assertStatus(422); // pas d'équipe
         $this->postJson("/api/v1/campaigns/{$c}/teams", ['name' => 'Équipe 1', 'member_ids' => [$this->declarant->id], 'assignments' => [['garage_id' => $this->stlo->id]]], $this->h($this->ifs))

@@ -14,6 +14,7 @@ const users = ref<User[] | null>(null)
 const invitations = ref<Invitation[]>([])
 const error = ref('')
 const inviteOpen = ref(false)
+const groups = ref<{ id: number; name: string }[]>([])
 
 async function load() {
   error.value = ''
@@ -25,7 +26,15 @@ async function load() {
     error.value = errorMessage(e)
   }
 }
-onMounted(load)
+onMounted(async () => {
+  load()
+  try {
+    groups.value = (await get<{ data: { id: number; name: string }[] }>('/admin/groups')).data
+  } catch {
+    /* sans groupes */
+  }
+})
+const groupName = (id: number | null | undefined) => groups.value.find((g) => g.id === id)?.name
 
 type Filter = 'all' | 'mending' | 'garages'
 const filter = ref<Filter>('all')
@@ -40,13 +49,14 @@ function onInvited(inv: Invitation) {
 
 // ---------- changer le rôle ----------
 const editing = ref<User | null>(null)
-const form = reactive({ role: 'manager' as Role, garage_id: null as number | null })
+const form = reactive({ role: 'manager' as Role, garage_id: null as number | null, group_id: null as number | null })
 const formErrors = ref<Record<string, string>>({})
 const saving = ref(false)
 function edit(u: User) {
   editing.value = u
   form.role = u.role
   form.garage_id = u.garage_id ?? session.garages[0]?.id ?? null
+  form.group_id = u.group_id ?? groups.value[0]?.id ?? null
   formErrors.value = {}
 }
 async function saveRole() {
@@ -55,7 +65,11 @@ async function saveRole() {
   saving.value = true
   formErrors.value = {}
   try {
-    const n = await patch<User>(`/admin/users/${u.id}`, { role: form.role, garage_id: form.role === 'super_admin' ? null : form.garage_id })
+    const n = await patch<User>(`/admin/users/${u.id}`, {
+      role: form.role,
+      garage_id: form.role === 'super_admin' || form.role === 'group_admin' ? null : form.garage_id,
+      group_id: form.role === 'group_admin' ? form.group_id : null,
+    })
     users.value = (users.value ?? []).map((x) => (x.id === u.id ? { ...x, ...n } : x))
     toast(`${u.name} : rôle enregistré.`)
     editing.value = null
@@ -117,7 +131,7 @@ function menu(u: User): MenuItem[] {
               </span>
             </td>
             <td>{{ ROLE_LABEL[u.role] }}</td>
-            <td class="soft">{{ u.garage_name ?? '–' }}</td>
+            <td class="soft">{{ u.garage_name ?? (u.role === 'group_admin' ? groupName(u.group_id) ?? 'Groupe' : '–') }}</td>
             <td class="soft hide-s">{{ since(u.last_login_at) }}</td>
             <td style="text-align: right"><MoreMenu v-if="u.id !== session.user?.id" :items="menu(u)" label="Gérer" /></td>
           </tr>
@@ -132,19 +146,24 @@ function menu(u: User): MenuItem[] {
     </section>
   </div>
 
-  <InviteModal v-if="inviteOpen" mending :garages="session.garages" @close="inviteOpen = false" @created="onInvited" />
+  <InviteModal v-if="inviteOpen" mending :garages="session.garages" :groups="groups" @close="inviteOpen = false" @created="onInvited" />
 
   <AppModal v-if="editing" :title="`Rôle de ${editing.name}`" @close="editing = null">
     <div class="col" style="gap: 14px">
       <label class="lbl">
         Rôle
         <select v-model="form.role" class="f">
-          <option value="manager">Gérant</option>
-          <option value="photographer">Photographe</option>
-          <option value="super_admin">Admin Mending</option>
+          <option v-for="(label, r) in ROLE_LABEL" :key="r" :value="r">{{ label }}</option>
         </select>
       </label>
-      <label v-if="form.role !== 'super_admin'" class="lbl">
+      <label v-if="form.role === 'group_admin'" class="lbl">
+        Groupe
+        <select v-model="form.group_id" class="f" :aria-invalid="!!formErrors.group_id">
+          <option v-for="g in groups" :key="g.id" :value="g.id">{{ g.name }}</option>
+        </select>
+        <span v-if="formErrors.group_id" class="err">{{ formErrors.group_id }}</span>
+      </label>
+      <label v-if="form.role !== 'super_admin' && form.role !== 'group_admin'" class="lbl">
         Garage
         <select v-model="form.garage_id" class="f" :aria-invalid="!!formErrors.garage_id">
           <option v-for="g in session.garages" :key="g.id" :value="g.id">{{ g.name }}</option>

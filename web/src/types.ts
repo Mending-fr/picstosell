@@ -1,7 +1,32 @@
 // Types tirés de docs/API.md (contrat v1).
 
-export type Role = 'super_admin' | 'manager' | 'photographer'
-export type VehicleStatus = 'to_photograph' | 'processing' | 'to_review' | 'ready' | 'online' | 'sold' | 'archived'
+export type Role = 'super_admin' | 'group_admin' | 'manager' | 'declarant' | 'counter' | 'photographer'
+export type GarageRole = 'manager' | 'declarant' | 'counter' | 'photographer'
+export type VehicleType = 'VN' | 'VO' | 'VR' | 'VD'
+export type Perm =
+  | 'inventory.simple'
+  | 'inventory.full.count'
+  | 'inventory.full.declare'
+  | 'inventory.full.manage'
+  | 'vehicles.showroom'
+  | 'vehicles.change_type'
+  | 'settings.locations'
+  | 'settings.users'
+  | 'settings.group'
+
+export interface ModuleSettings {
+  inventory_simple: boolean
+  inventory_full: boolean
+  vehicle_types: VehicleType[]
+}
+
+export interface AppContext {
+  garage: { id: number; name: string; group_id: number | null; group_name: string | null }
+  settings: ModuleSettings
+  permissions: Perm[]
+  types: { key: VehicleType; label: string }[]
+}
+export type VehicleStatus = 'stock' | 'to_photograph' | 'processing' | 'to_review' | 'ready' | 'online' | 'sold' | 'archived'
 export type Fuel = 'essence' | 'diesel' | 'hybride' | 'hybride_rechargeable' | 'electrique' | 'gpl' | 'autre'
 export type Gearbox = 'manuelle' | 'automatique'
 export type ShotKey = 'front' | 'front_left' | 'front_right' | 'left' | 'right' | 'rear' | 'rear_left' | 'rear_right'
@@ -19,7 +44,11 @@ export interface User {
   name: string
   email: string
   role: Role
+  role_label?: string
   garage_id: number | null
+  group_id?: number | null
+  permissions?: { grant: Perm[]; revoke: Perm[] }
+  granted?: Perm[]
   invited?: boolean
   /** Espace Mending seulement */
   garage_name?: string | null
@@ -125,8 +154,14 @@ export interface Render {
 
 export interface Vehicle {
   id: number
-  plate: string
+  plate: string | null
   vin: string | null
+  type: VehicleType
+  in_showroom: boolean
+  source: string | null
+  dms_dossier: string | null
+  dms_location: string | null
+  dms_seen_at: string | null
   make: string | null
   model: string | null
   version: string | null
@@ -301,6 +336,7 @@ export interface Dashboard {
 
 export interface MeResponse {
   user: User
+  group?: { id: number; name: string } | null
   garage: Garage | null
   garages: GarageSummary[]
 }
@@ -447,9 +483,19 @@ export interface InventoryCar {
   /** Dernière lecture de la plaque, quand elle vient d'un autre lieu. */
   last_seen?: InventorySighting
 }
+export interface InventoryZone {
+  id: number
+  location_id: number
+  name: string
+  vehicle_types: VehicleType[]
+}
 export interface InventoryLocation {
   id: number
   name: string
+  scope?: 'garage' | 'group'
+  garage_id?: number | null
+  group_id?: number | null
+  zones?: InventoryZone[]
 }
 export interface InventorySighting {
   location: string | null
@@ -494,4 +540,152 @@ export interface Inventory extends InventorySummary {
   missing_list: InventoryCar[]
   elsewhere_list: InventoryCar[]
   dismissed_list: InventoryPlate[]
+}
+
+// ---------- Inventaire complet ----------
+export type CampaignStatus = 'draft' | 'counting' | 'validating' | 'validated'
+export type AnomalyKind = 'missing' | 'other_site' | 'not_in_stock' | 'wrong_zone' | 'id_mismatch' | 'uncertain'
+
+export interface CampaignTotals {
+  expected: number
+  conform: number
+  seen: number
+  reads: number
+  anomalies: number
+  unresolved: number
+  by_kind: Partial<Record<AnomalyKind, number>>
+  by_outcome: Record<string, number>
+}
+
+export interface TeamAssignment {
+  id: number
+  garage_id: number
+  garage: string | null
+  location_id: number | null
+  location: string | null
+  zone_id: number | null
+  zone: string | null
+  vehicle_types: VehicleType[]
+}
+
+export interface CampaignTeam {
+  id: number
+  name: string
+  members: { id: number; name: string }[]
+  assignments: TeamAssignment[]
+}
+
+export interface CampaignImport {
+  id: number
+  filename: string
+  type: VehicleType | null
+  status: 'preview' | 'applied' | 'cancelled'
+  stock_date: string | null
+  rows_count: number
+  applied: { created: number; updated: number; skipped: number; type_changed: number } | null
+  user: string | null
+  created_at: string | null
+}
+
+export interface CampaignSummary {
+  id: number
+  name: string
+  status: CampaignStatus
+  status_label: string
+  scheduled_on: string | null
+  group_id: number | null
+  garages: { id: number; name: string }[]
+  expected_count: number
+  teams_count: number
+  reads_count: number
+  anomalies_count: number
+  unresolved_count: number
+  counting_started_at: string | null
+  counting_closed_at: string | null
+  counting_closed_by: string | null
+  validated_at: string | null
+  validated_by: string | null
+  with_reserves: boolean | null
+  reserves: string | null
+  created_by: string | null
+  created_at: string | null
+}
+
+export interface Campaign extends CampaignSummary {
+  teams: CampaignTeam[]
+  imports: CampaignImport[]
+  expected_by_garage: { garage_id: number; type: VehicleType; count: number }[]
+  totals: CampaignTotals | null
+}
+
+export interface ImportPreview {
+  id: number
+  filename: string
+  status: string
+  type: VehicleType | null
+  stock_date: string | null
+  rows_count: number
+  by_type: Record<string, number>
+  new: number
+  updated: number
+  locations: { label: string; garage_id: number | null; location_id: number | null; count: number }[]
+  unmapped: { label: string; count: number }[]
+  errors: { line: number; message: string }[]
+  ignored_columns: string[]
+  sample: { line: number; vin: string | null; plate: string | null; make: string | null; model: string | null; location: string | null; dossier: string | null; type: VehicleType | null }[]
+}
+
+export interface Anomaly {
+  id: number
+  key: string
+  kind: AnomalyKind
+  kind_label: string
+  identifier: string | null
+  garage_id: number | null
+  garage: string | null
+  vehicle: { id: number; plate: string | null; vin: string | null; type: VehicleType; label: string; dms_dossier: string | null } | null
+  details: Record<string, unknown> & {
+    last_read?: { at: string; user: string | null; team: string | null; garage: string | null; location: string | null; zone: string | null; identifier: string }
+    dms_location?: string | null
+    type?: VehicleType
+    zone_types?: VehicleType[]
+    plate?: string
+    vin?: string
+  }
+  outcomes: { key: string; label: string }[]
+  resolution: {
+    id: number
+    outcome: string
+    outcome_label: string
+    reference: string | null
+    comment: string | null
+    vehicle_type: VehicleType | null
+    user: string | null
+    updated_at: string | null
+    attachments: { id: number; kind: string; name: string; url: string | null }[]
+  } | null
+}
+
+export interface CampaignRead {
+  id: number
+  identifier: string
+  kind: 'plate' | 'vin'
+  vehicle_id: number | null
+  vehicle: { id: number; label: string; plate: string | null; vin: string | null; type: VehicleType } | null
+  user: string | null
+  garage: string | null
+  location: string | null
+  zone: string | null
+  read_at: string
+  late: boolean
+}
+
+export interface CampaignProgress {
+  campaign: CampaignSummary
+  expected: number
+  seen: number
+  unknown_reads: number
+  garages: { id: number; name: string; expected: number; seen: number; seen_elsewhere: number; by_type: Record<string, { expected: number; seen: number }> }[]
+  teams: { id: number; name: string; members: string[]; reads: number; last_read_at: string | null; running: boolean }[]
+  recent: CampaignRead[]
 }

@@ -1368,3 +1368,50 @@ h3 {
     display: none;
   }
 }
+
+/* Case à cocher avec son libellé */
+.chk {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.chk input {
+  width: 16px;
+  height: 16px;
+  accent-color: #303030;
+}
+/* Puce de type de véhicule (VN, VO, VR, VD) */
+.vt {
+  display: inline-block;
+  min-width: 30px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: #f1f1f1;
+  font-size: 12px;
+  font-weight: 650;
+  text-align: center;
+}
+/* État d'un inventaire complet */
+.cpill {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  background: #f1f1f1;
+  color: #303030;
+}
+.cpill.blue {
+  background: #e0f0ff;
+  color: #00527c;
+}
+.cpill.amber {
+  background: #fff1d6;
+  color: #7a4f00;
+}
+.cpill.green {
+  background: #ddf4e6;
+  color: #1e7a50;
+}

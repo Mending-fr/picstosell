@@ -11,7 +11,7 @@ import { FUELS, GEARBOXES, fuelLabel, gearboxLabel, num, parseNum, plateNormaliz
 import { session, isManager, refreshSidebar, toast } from '../session'
 import { modals, stockChanged } from '../modals'
 import { uploadPhotos } from '../uploads'
-import type { PlateLookup, RegistrationRead, User, Vehicle } from '../types'
+import type { PlateLookup, RegistrationRead, User, Vehicle, VehicleType } from '../types'
 
 const emit = defineEmits<{ close: [] }>()
 const router = useRouter()
@@ -55,6 +55,10 @@ const blank = () => ({
   history_url: '',
 })
 const form = reactive(blank())
+// Type (VN, VO, VR, VD) parmi ceux activés pour le garage, et ajout au showroom.
+const types = computed(() => session.context?.types ?? [])
+const vtype = ref<VehicleType>(types.value.some((t) => t.key === 'VO') ? 'VO' : (types.value[0]?.key ?? 'VO'))
+const inShowroom = ref(true)
 const editing = ref(false)
 const showHistory = ref(false)
 const errors = ref<Record<string, string>>({})
@@ -97,7 +101,7 @@ async function find() {
     form.vin = compact.toUpperCase()
     plate.value = ''
     lookup.value = 'notfound'
-    lookupMsg.value = 'La recherche automatique ne fonctionne qu\'avec la plaque. Saisissez la plaque et les informations à la main.'
+    lookupMsg.value = 'La recherche automatique ne fonctionne qu\'avec la plaque. Ajoutez la plaque si vous la connaissez, et les informations à la main.'
     editing.value = true
     step.value = 2
     return
@@ -228,8 +232,9 @@ const facts = computed(() => {
 function nextFromCar() {
   errors.value = {}
   stepError.value = ''
-  if (byVin.value && !plate.value.trim()) {
-    errors.value.plate = 'Indiquez la plaque de la voiture.'
+  // La plaque ou le numéro de série suffit (un VN n'a pas encore de plaque).
+  if (!plate.value.trim() && !form.vin.trim()) {
+    errors.value.plate = 'Indiquez la plaque ou le numéro de série.'
     editing.value = true
     return
   }
@@ -266,7 +271,9 @@ const sentCount = computed(() => photos.value.filter((p) => p.state === 'done').
 function payload() {
   const n = (s: string) => parseNum(s)
   return {
-    plate: plate.value.trim(),
+    plate: plate.value.trim() || null,
+    type: vtype.value,
+    in_showroom: inShowroom.value,
     make: form.make.trim() || null,
     model: form.model.trim() || null,
     version: form.version.trim() || null,
@@ -486,6 +493,19 @@ const doneTitle = computed(() => {
         </div>
         <p v-else class="alert alert-warn" style="margin: 0">{{ lookupMsg }}</p>
         <p v-if="scanned" class="muted" style="margin: 0; font-size: 13px">Repris de la carte grise : numéro de série, date exacte, énergie, puissance{{ form.co2 ? ', CO2' : '' }}{{ form.empty_weight ? ', poids' : '' }}.</p>
+
+        <div class="row" style="gap: 16px; align-items: flex-end">
+          <label v-if="types.length > 1" class="lbl" style="min-width: 220px">
+            Type de véhicule
+            <select v-model="vtype" class="f">
+              <option v-for="t in types" :key="t.key" :value="t.key">{{ t.key }} · {{ t.label }}</option>
+            </select>
+          </label>
+          <label class="chk" style="padding-bottom: 8px">
+            <input v-model="inShowroom" type="checkbox" />
+            Ajouter au showroom (photos et annonce)
+          </label>
+        </div>
 
         <button v-if="found" type="button" class="btn-link fix" :aria-expanded="editing" aria-controls="car-fields" @click="editing = !editing">
           {{ editing ? 'Masquer les informations' : 'Informations incorrectes ? Corriger' }}

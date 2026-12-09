@@ -3,19 +3,21 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { get, post, errorMessage } from '../api'
 import { STATUS, euros, num, days, vehicleTitle, fuelLabel } from '../labels'
-import { isManager, toast } from '../session'
+import { isManager, session, toast } from '../session'
 import { modals, openAdd } from '../modals'
 import StatusPill from '../components/StatusPill.vue'
-import type { Vehicle, VehicleStatus } from '../types'
+import type { Vehicle, VehicleStatus, VehicleType } from '../types'
 
 const route = useRoute()
 const router = useRouter()
 const all = ref<Vehicle[] | null>(null)
 const error = ref('')
 
-type Tab = 'all' | 'to_photograph' | 'to_review' | 'ready' | 'online' | 'sold'
+type Tab = 'all' | 'stock' | 'to_photograph' | 'to_review' | 'ready' | 'online' | 'sold'
 const TABS: { id: Tab; label: string; match: VehicleStatus[] }[] = [
-  { id: 'all', label: 'Toutes', match: ['to_photograph', 'processing', 'to_review', 'ready', 'online', 'sold'] },
+  { id: 'all', label: 'Toutes', match: ['stock', 'to_photograph', 'processing', 'to_review', 'ready', 'online', 'sold'] },
+  // Véhicules du stock (import du DMS, inventaire) qui ne sont pas au showroom.
+  { id: 'stock', label: 'Hors showroom', match: ['stock'] },
   { id: 'to_photograph', label: 'À photographier', match: ['to_photograph', 'processing'] },
   { id: 'to_review', label: 'À vérifier', match: ['to_review'] },
   { id: 'ready', label: 'Prêtes', match: ['ready'] },
@@ -25,6 +27,8 @@ const TABS: { id: Tab; label: string; match: VehicleStatus[] }[] = [
 
 const tab = ref<Tab>((TABS.find((t) => t.id === route.query.status)?.id ?? 'all') as Tab)
 const q = ref(typeof route.query.q === 'string' ? route.query.q : '')
+const type = ref<VehicleType | ''>(typeof route.query.type === 'string' ? (route.query.type as VehicleType) : '')
+const types = computed(() => session.context?.types ?? [])
 
 // Le menu (À vérifier, Vendues) change l'étape par l'adresse (?status=), sans recharger la page.
 watch(
@@ -44,11 +48,12 @@ watch(
   },
 )
 
-watch([tab, q], () => {
+watch([tab, q, type], () => {
   page.value = 1
   const query: Record<string, string> = {}
   if (tab.value !== 'all') query.status = tab.value
   if (q.value.trim()) query.q = q.value.trim()
+  if (type.value) query.type = type.value
   router.replace({ query })
 })
 
@@ -77,14 +82,15 @@ watch(
 
 function matchesQ(v: Vehicle, s: string) {
   if (!s) return true
-  const plate = v.plate.replace(/[^A-Z0-9]/gi, '').toLowerCase()
+  const plate = (v.plate ?? '').replace(/[^A-Z0-9]/gi, '').toLowerCase()
   const sq = s.replace(/[^a-z0-9]/gi, '').toLowerCase()
-  return `${v.plate} ${v.make ?? ''} ${v.model ?? ''} ${v.version ?? ''}`.toLowerCase().includes(s) || (!!sq && plate.includes(sq))
+  const ids = `${v.vin ?? ''} ${v.dms_dossier ?? ''}`.toLowerCase()
+  return `${v.plate ?? ''} ${v.make ?? ''} ${v.model ?? ''} ${v.version ?? ''}`.toLowerCase().includes(s) || (!!sq && (plate.includes(sq) || ids.includes(sq)))
 }
 
 const searched = computed(() => {
   const s = q.value.trim().toLowerCase()
-  return (all.value ?? []).filter((v) => matchesQ(v, s))
+  return (all.value ?? []).filter((v) => matchesQ(v, s) && (!type.value || v.type === type.value))
 })
 const rows = computed(() => {
   const t = TABS.find((x) => x.id === tab.value)!
@@ -136,9 +142,9 @@ async function action(v: Vehicle) {
 }
 
 function exportCsv() {
-  const head = ['Plaque', 'Marque', 'Modèle', 'Version', 'Prix', 'Kilométrage', 'Jours au parc', 'Demandes', 'Étape']
+  const head = ['Type', 'Plaque', 'VIN', 'Dossier', 'Marque', 'Modèle', 'Version', 'Prix', 'Kilométrage', 'Jours au parc', 'Demandes', 'Étape']
   const lines = rows.value.map((v) =>
-    [v.plate, v.make, v.model, v.version, v.price, v.mileage, v.days_in_stock, v.leads_count, STATUS[v.status].label]
+    [v.type, v.plate, v.vin, v.dms_dossier, v.make, v.model, v.version, v.price, v.mileage, v.days_in_stock, v.leads_count, STATUS[v.status].label]
       .map((x) => `"${String(x ?? '').replace(/"/g, '""')}"`)
       .join(';'),
   )
@@ -171,6 +177,13 @@ function exportCsv() {
       <button v-for="t in TABS" :key="t.id" type="button" role="tab" class="tab" :aria-selected="tab === t.id" @click="tab = t.id">
         {{ t.label }}<span class="n">{{ all ? count(t) : '' }}</span>
       </button>
+      <label v-if="types.length > 1" class="tsel">
+        <span class="sr-only">Type de véhicule</span>
+        <select v-model="type">
+          <option value="">Tous les types</option>
+          <option v-for="t in types" :key="t.key" :value="t.key">{{ t.key }} · {{ t.label }}</option>
+        </select>
+      </label>
       <span v-if="q.trim()" class="qchip">
         « {{ q.trim() }} »
         <button type="button" aria-label="Effacer la recherche" @click="q = ''">
@@ -182,6 +195,7 @@ function exportCsv() {
       <thead>
         <tr>
           <th>Voiture</th>
+          <th>Type</th>
           <th>Plaque</th>
           <th>Année</th>
           <th>Énergie</th>
@@ -196,7 +210,7 @@ function exportCsv() {
       <tbody v-if="!all && !error">
         <tr v-for="i in 6" :key="i">
           <td><div class="row"><span class="skel thumb" /><span class="skel" style="width: 140px; height: 16px" /></div></td>
-          <td v-for="j in 9" :key="j"><span class="skel" style="display: block; width: 70px; height: 16px" /></td>
+          <td v-for="j in 10" :key="j"><span class="skel" style="display: block; width: 70px; height: 16px" /></td>
         </tr>
       </tbody>
       <tbody v-else>
@@ -211,7 +225,11 @@ function exportCsv() {
               </span>
             </div>
           </td>
-          <td><span class="plate">{{ v.plate }}</span></td>
+          <td><span class="vtype">{{ v.type }}</span></td>
+          <td>
+            <span v-if="v.plate" class="plate">{{ v.plate }}</span>
+            <span v-else class="small muted" :title="v.vin ?? undefined">VIN …{{ (v.vin ?? '').slice(-6) }}</span>
+          </td>
           <td>{{ year(v) }}</td>
           <td class="soft">{{ fuelLabel(v.fuel) || '–' }}</td>
           <td class="r">{{ num(v.mileage) || '–' }}</td>
@@ -252,6 +270,24 @@ function exportCsv() {
 </template>
 
 <style scoped>
+.tsel {
+  margin-left: auto;
+  align-self: center;
+}
+.tsel select {
+  height: 30px;
+  font-size: 13px;
+}
+.vtype {
+  display: inline-block;
+  min-width: 30px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: #f1f1f1;
+  font-size: 12px;
+  font-weight: 650;
+  text-align: center;
+}
 .tbar {
   padding: 8px;
   border-bottom: 1px solid #e3e3e3;

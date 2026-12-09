@@ -2,8 +2,8 @@
 // Inventaires du parc faits avec l'appli : la liste, du plus récent au plus ancien.
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { del, get, patch, post, errorMessage } from '../api'
-import { isManager, toast } from '../session'
+import { get, errorMessage } from '../api'
+import { can, toast } from '../session'
 import type { InventoryLocation, InventorySummary } from '../types'
 
 const router = useRouter()
@@ -22,8 +22,6 @@ onMounted(load)
 
 // Lieux d'inventaire : l'appli demande dans lequel on se trouve avant de commencer un tour.
 const places = ref<InventoryLocation[]>([])
-const newPlace = ref('')
-const placeBusy = ref(false)
 async function loadPlaces() {
   try {
     places.value = (await get<{ data: InventoryLocation[] }>('/inventory-locations')).data
@@ -32,39 +30,6 @@ async function loadPlaces() {
   }
 }
 onMounted(loadPlaces)
-async function addPlace() {
-  const name = newPlace.value.trim()
-  if (!name) return
-  placeBusy.value = true
-  try {
-    places.value.push(await post<InventoryLocation>('/inventory-locations', { name }))
-    newPlace.value = ''
-  } catch (e) {
-    toast(errorMessage(e), 'error')
-  } finally {
-    placeBusy.value = false
-  }
-}
-async function renamePlace(p: InventoryLocation) {
-  const name = window.prompt('Nouveau nom du lieu', p.name)?.trim()
-  if (!name || name === p.name) return
-  try {
-    Object.assign(p, await patch<InventoryLocation>(`/inventory-locations/${p.id}`, { name }))
-    load()
-  } catch (e) {
-    toast(errorMessage(e), 'error')
-  }
-}
-async function removePlace(p: InventoryLocation) {
-  if (!window.confirm(`Supprimer le lieu « ${p.name} » ? Les inventaires déjà faits dans ce lieu sont conservés.`)) return
-  try {
-    await del(`/inventory-locations/${p.id}`)
-    places.value = places.value.filter((x) => x.id !== p.id)
-    load()
-  } catch (e) {
-    toast(errorMessage(e), 'error')
-  }
-}
 
 const day = (iso: string | null) => {
   if (!iso) return '–'
@@ -85,24 +50,17 @@ const time = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString('fr
 
     <p v-if="error" class="alert alert-error" role="alert">{{ error }} <button type="button" class="btn-link" @click="load">Réessayer</button></p>
 
-    <section v-if="isManager || places.length" class="places" aria-labelledby="pl-t">
+    <section v-if="places.length || can('settings.locations', 'settings.group')" class="places" aria-labelledby="pl-t">
       <div class="col" style="gap: 2px">
         <h2 id="pl-t" class="h2">Lieux</h2>
-        <span class="muted" style="font-size: 13px">Si vos voitures sont réparties entre plusieurs endroits (parc, atelier, second parking), créez un lieu pour chacun. L'appli demande le lieu avant chaque tour, et une voiture lue dans deux lieux est placée là où elle a été lue en dernier.</span>
+        <span class="muted" style="font-size: 13px">L'appli demande le lieu avant chaque tour. Une voiture lue dans deux lieux est placée là où elle a été lue en dernier.</span>
       </div>
       <ul v-if="places.length" class="chips">
         <li v-for="p in places" :key="p.id" class="chip">
-          <span>{{ p.name }}</span>
-          <template v-if="isManager">
-            <button type="button" class="btn-link" @click="renamePlace(p)">Renommer</button>
-            <button type="button" class="btn-link danger" @click="removePlace(p)">Supprimer</button>
-          </template>
+          <span>{{ p.name }}<span v-if="p.scope === 'group'" class="muted"> (groupe)</span><span v-if="p.zones?.length" class="muted"> · {{ p.zones.length }} zone{{ p.zones.length > 1 ? 's' : '' }}</span></span>
         </li>
       </ul>
-      <form v-if="isManager" class="row" style="gap: 8px" @submit.prevent="addPlace">
-        <input v-model="newPlace" class="f f-sm" style="max-width: 240px" maxlength="60" placeholder="Nom du lieu, par exemple Atelier" aria-label="Nom du nouveau lieu" />
-        <button type="submit" class="btn btn-sm" :disabled="placeBusy || !newPlace.trim()">Ajouter le lieu</button>
-      </form>
+      <RouterLink v-if="can('settings.locations', 'settings.group')" :to="{ path: '/settings', query: { onglet: 'lieux' } }" class="btn btn-sm" style="align-self: flex-start">Gérer les lieux et les zones</RouterLink>
     </section>
 
     <div class="table-wrap">

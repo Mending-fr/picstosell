@@ -125,6 +125,7 @@ Route::prefix('v1')->group(function () {
                 Route::get('campaigns/{id}/imports/{importId}', [CampaignController::class, 'showImport'])->whereNumber(['id', 'importId']);
                 Route::post('campaigns/{id}/imports/{importId}/apply', [CampaignController::class, 'applyImport'])->whereNumber(['id', 'importId']);
                 Route::delete('campaigns/{id}/imports/{importId}', [CampaignController::class, 'cancelImport'])->whereNumber(['id', 'importId']);
+                Route::get('campaigns/{id}/setup', [CampaignController::class, 'setup'])->whereNumber('id');
                 Route::post('campaigns/{id}/teams', [CampaignController::class, 'storeTeam'])->whereNumber('id');
                 Route::put('campaigns/{id}/teams/{teamId}', [CampaignController::class, 'updateTeam'])->whereNumber(['id', 'teamId']);
                 Route::delete('campaigns/{id}/teams/{teamId}', [CampaignController::class, 'destroyTeam'])->whereNumber(['id', 'teamId']);

@@ -5,7 +5,8 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { ApiError, del, download, get, patch, post, errorMessage } from '../api'
 import { FUELS, GEARBOXES, RENDER_STATE, SHOTS, INTERIOR_LABELS, DETAIL_LABELS, ORIGINS, CRITAIR_LABELS, CRITAIR_COLORS, copyText, listingText, parseNum, num, vehicleTitle, critairOf, co2Class, minutesLabel } from '../labels'
-import { isManager, session, toast, refreshSidebar } from '../session'
+import { can, isManager, session, toast, refreshSidebar } from '../session'
+import VehicleStockCard from '../components/VehicleStockCard.vue'
 import StatusPill from '../components/StatusPill.vue'
 import PhotoPicker, { type PickedPhoto } from '../components/PhotoPicker.vue'
 import EquipmentEditor from '../components/EquipmentEditor.vue'
@@ -480,7 +481,7 @@ async function exportZip() {
   if (!v.value) return
   exporting.value = true
   try {
-    await download(`/vehicles/${id}/export`, `${v.value.plate}.zip`)
+    await download(`/vehicles/${id}/export`, `${v.value.plate ?? v.value.vin ?? 'vehicule'}.zip`)
   } catch (e) {
     toast(errorMessage(e), 'error')
   } finally {
@@ -552,7 +553,7 @@ async function printDoc(type: 'affiche' | 'co2' | 'offre') {
   if (dirty.value && !(await saveListing(true))) return
   printing.value = type
   try {
-    await download(`/vehicles/${id}/documents/${type}`, `${type}-${v.value.plate}.pdf`)
+    await download(`/vehicles/${id}/documents/${type}`, `${type}-${v.value.plate ?? v.value.vin ?? 'vehicule'}.pdf`)
   } catch (e) {
     toast(errorMessage(e), 'error')
   } finally {
@@ -651,7 +652,9 @@ onBeforeRouteLeave(() => {
         </button>
         <div v-if="v" class="head-t">
           <h1 class="title" :title="vehicleTitle(v)">{{ vehicleTitle(v) }}</h1>
-          <span class="plate">{{ v.plate }}</span>
+          <span class="vt">{{ v.type }}</span>
+          <span v-if="v.plate" class="plate">{{ v.plate }}</span>
+          <span v-else-if="v.vin" class="small muted">VIN {{ v.vin }}</span>
           <StatusPill :status="v.status" />
         </div>
         <div v-else class="head-t"><span class="skel" style="width: 320px; height: 24px" /></div>
@@ -795,7 +798,9 @@ onBeforeRouteLeave(() => {
         </div>
 
         <!-- colonne latérale -->
-        <aside v-if="isManager" class="side-col">
+        <aside v-if="isManager || can('vehicles.change_type', 'vehicles.showroom')" class="side-col">
+          <VehicleStockCard v-if="v" :vehicle="v" @changed="(n) => v && Object.assign(v, { type: n.type, in_showroom: n.in_showroom, status: n.status, published_at: n.published_at })" />
+          <template v-if="isManager">
           <section class="card" aria-labelledby="pub-t">
             <h2 id="pub-t">Votre site</h2>
             <template v-if="v">
@@ -890,6 +895,7 @@ onBeforeRouteLeave(() => {
               <button type="button" class="btn btn-sm" :disabled="!v" @click="copyListing">Copier le texte</button>
             </div>
           </section>
+          </template>
         </aside>
       </div>
     </template>

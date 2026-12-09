@@ -13,16 +13,22 @@ const props = defineProps<{
   mending?: boolean
   garages?: GarageSummary[]
   garageId?: number | null
+  /** Espace Mending : groupes, pour inviter un admin de groupe. */
+  groups?: { id: number; name: string }[]
 }>()
 const emit = defineEmits<{ close: []; created: [inv: Invitation] }>()
 
-const roles = computed<Role[]>(() => (props.mending ? ['manager', 'photographer', 'super_admin'] : ['photographer', 'manager']))
+const roles = computed<Role[]>(() =>
+  props.mending ? ['manager', 'declarant', 'counter', 'photographer', 'group_admin', 'super_admin'] : ['photographer', 'counter', 'declarant', 'manager'],
+)
 const form = reactive({
   role: (props.mending ? 'manager' : 'photographer') as Role,
   garage_id: props.garageId ?? props.garages?.[0]?.id ?? null,
+  group_id: props.groups?.[0]?.id ?? null,
   name: '',
   email: '',
 })
+const needsGarage = computed(() => props.mending && form.role !== 'super_admin' && form.role !== 'group_admin')
 const errors = ref<Record<string, string>>({})
 const busy = ref(false)
 const done = ref<Invitation | null>(null)
@@ -32,13 +38,15 @@ async function submit() {
   errors.value = {}
   const email = form.email.trim()
   if (email && !/^\S+@\S+\.\S+$/.test(email)) errors.value.email = 'Cette adresse ne semble pas valide.'
-  if (props.mending && form.role !== 'super_admin' && !form.garage_id) errors.value.garage_id = 'Choisissez le garage.'
+  if (needsGarage.value && !form.garage_id) errors.value.garage_id = 'Choisissez le garage.'
+  if (props.mending && form.role === 'group_admin' && !form.group_id) errors.value.group_id = "Choisissez le groupe (créez-le d'abord dans Groupes)."
   if (Object.keys(errors.value).length) return
   busy.value = true
   try {
     const inv = await post<Invitation>(props.mending ? '/admin/invitations' : '/invitations', {
       role: form.role,
-      garage_id: props.mending && form.role !== 'super_admin' ? form.garage_id : undefined,
+      garage_id: needsGarage.value ? form.garage_id : undefined,
+      group_id: props.mending && form.role === 'group_admin' ? form.group_id : undefined,
       name: form.name.trim() || null,
       email: email || null,
     })
@@ -80,7 +88,14 @@ function again() {
         </label>
       </fieldset>
 
-      <label v-if="mending && form.role !== 'super_admin'" class="lbl">
+      <label v-if="mending && form.role === 'group_admin'" class="lbl">
+        Groupe
+        <select v-model="form.group_id" class="f" :aria-invalid="!!errors.group_id">
+          <option v-for="g in groups ?? []" :key="g.id" :value="g.id">{{ g.name }}</option>
+        </select>
+        <span v-if="errors.group_id" class="err">{{ errors.group_id }}</span>
+      </label>
+      <label v-if="needsGarage" class="lbl">
         Garage
         <select v-model="form.garage_id" class="f" :aria-invalid="!!errors.garage_id">
           <option v-for="g in garages ?? []" :key="g.id" :value="g.id">{{ g.name }}</option>

@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { auth } from './api'
-import { session, loadMe, isSuper, isManager, hasGarage } from './session'
+import { session, loadMe, isSuper, isManager, hasGarage, can } from './session'
+import type { Perm } from './types'
 
 declare module 'vue-router' {
   interface RouteMeta {
@@ -8,6 +9,8 @@ declare module 'vue-router' {
     layout?: 'garage' | 'mending' | 'bare' | 'public'
     /** Rôle minimum : manager (gérant ou super-admin) ou super */
     role?: 'manager' | 'super'
+    /** Droits : l'un d'eux suffit (dans le garage courant). */
+    perm?: Perm[]
     title?: string
   }
 }
@@ -29,7 +32,11 @@ const router = createRouter({
     { path: '/leads/:id(\\d+)', component: () => import('./views/LeadView.vue'), meta: { layout: 'garage', role: 'manager', title: 'Demande' } },
     { path: '/showroom', component: () => import('./views/ShowroomView.vue'), meta: { layout: 'garage', role: 'manager', title: 'Mon showroom' } },
     { path: '/site', component: () => import('./views/SiteView.vue'), meta: { layout: 'garage', role: 'manager', title: 'Mon site' } },
-    { path: '/settings', component: () => import('./views/SettingsView.vue'), meta: { layout: 'garage', role: 'manager', title: 'Réglages' } },
+    { path: '/settings', component: () => import('./views/SettingsView.vue'), meta: { layout: 'garage', perm: ['settings.users', 'settings.locations'], title: 'Réglages' } },
+    { path: '/groupe', component: () => import('./views/GroupView.vue'), meta: { layout: 'garage', perm: ['settings.group'], title: 'Groupe' } },
+    { path: '/inventaires', component: () => import('./views/CampaignsView.vue'), meta: { layout: 'garage', perm: ['inventory.full.manage', 'inventory.full.declare'], title: 'Inventaire complet' } },
+    { path: '/inventaires/:id(\\d+)', component: () => import('./views/CampaignView.vue'), meta: { layout: 'garage', perm: ['inventory.full.manage', 'inventory.full.declare'], title: 'Inventaire complet' } },
+    { path: '/mending/groups', component: () => import('./views/mending/GroupsView.vue'), meta: { layout: 'mending', role: 'super', title: 'Groupes' } },
     { path: '/mending', component: () => import('./views/mending/OverviewView.vue'), meta: { layout: 'mending', role: 'super', title: 'Espace Mending' } },
     { path: '/mending/models', component: () => import('./views/mending/ModelsView.vue'), meta: { layout: 'mending', role: 'super', title: 'Réglages photo IA' } },
     { path: '/mending/users', component: () => import('./views/mending/UsersView.vue'), meta: { layout: 'mending', role: 'super', title: 'Utilisateurs' } },
@@ -62,6 +69,7 @@ router.beforeEach(async (to) => {
   }
   if (to.meta.role === 'super' && !isSuper.value) return '/'
   if (to.meta.role === 'manager' && !isManager.value) return '/'
+  if (to.meta.perm && !isSuper.value && !can(...to.meta.perm)) return '/'
   // Un super-admin sans garage choisi va dans l'espace Mending.
   if (isSuper.value && to.meta.layout !== 'mending' && !hasGarage.value && to.matched.length && !to.path.startsWith('/mending')) {
     if (to.meta.title !== 'Page introuvable') return '/mending'

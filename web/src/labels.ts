@@ -64,6 +64,7 @@ const P = {
 }
 
 export const STATUS: Record<VehicleStatus, Pill & { cta: string }> = {
+  stock: { label: 'Hors showroom', ...P.grey, cta: 'Voir' },
   to_photograph: { label: 'À photographier', ...P.grey, cta: 'Ajouter les photos' },
   processing: { label: 'Photos en préparation', ...P.blue, cta: 'Voir' },
   to_review: { label: 'À vérifier', ...P.check, cta: 'Vérifier' },

@@ -3,23 +3,32 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { del, get, patch, errorMessage } from '../api'
 import { garageStatusLabel, monthName } from '../labels'
-import { session, toast } from '../session'
-import type { Garage, GarageSettings, Invitation, Usage, User } from '../types'
-import { ROLE_LABEL } from '../team'
+import { can, isManager, session, toast } from '../session'
+import type { Garage, GarageRole, GarageSettings, Invitation, Perm, Usage, User } from '../types'
+import { ROLE_LABEL, ROLE_HELP } from '../team'
+import AppModal from '../components/AppModal.vue'
+import LocationsPanel from '../components/LocationsPanel.vue'
+import ActivityLog from '../components/ActivityLog.vue'
 import InviteModal from '../components/InviteModal.vue'
 import PendingInvitations from '../components/PendingInvitations.vue'
 import MoreMenu, { type MenuItem } from '../components/MoreMenu.vue'
 
 const route = useRoute()
 const router = useRouter()
-type Tab = 'team' | 'photos' | 'docs' | 'plan'
-const TABS: { id: Tab; label: string }[] = [
-  { id: 'team', label: 'Équipe' },
-  { id: 'photos', label: 'Photos' },
-  { id: 'docs', label: 'Documents' },
-  { id: 'plan', label: 'Abonnement et factures' },
-]
-const tab = ref<Tab>((TABS.find((t) => t.id === route.query.onglet)?.id ?? 'team') as Tab)
+type Tab = 'team' | 'lieux' | 'journal' | 'photos' | 'docs' | 'plan'
+const TABS = computed(() =>
+  (
+    [
+      { id: 'team', label: 'Équipe et droits', show: can('settings.users') },
+      { id: 'lieux', label: 'Lieux et zones', show: can('settings.locations', 'settings.group') },
+      { id: 'journal', label: 'Journal', show: isManager.value },
+      { id: 'photos', label: 'Photos', show: isManager.value },
+      { id: 'docs', label: 'Documents', show: isManager.value },
+      { id: 'plan', label: 'Abonnement et factures', show: isManager.value },
+    ] as { id: Tab; label: string; show: boolean }[]
+  ).filter((t) => t.show),
+)
+const tab = ref<Tab>((TABS.value.find((t) => t.id === route.query.onglet)?.id ?? TABS.value[0]?.id ?? 'team') as Tab)
 function setTab(t: Tab) {
   tab.value = t
   router.replace({ query: { onglet: t } })
@@ -36,9 +45,11 @@ const inviteOpen = ref(false)
 async function loadUsers() {
   teamError.value = ''
   try {
-    const r = await get<{ data: User[]; invitations: Invitation[] }>('/users')
+    const r = await get<{ data: User[]; invitations: Invitation[]; roles: RoleDef[]; manageable: { key: Perm; label: string }[] }>('/users')
     users.value = r.data
     invitations.value = r.invitations
+    roles.value = r.roles
+    manageable.value = r.manageable
   } catch (e) {
     teamError.value = errorMessage(e)
   }
@@ -47,13 +58,40 @@ function onInvited(inv: Invitation) {
   invitations.value = [inv, ...invitations.value.filter((x) => x.id !== inv.id && (!inv.email || x.email !== inv.email))]
 }
 
-async function setRole(u: User, role: 'manager' | 'photographer') {
+// ---------- rôle et droits ----------
+// Chaque rôle donne des droits par défaut ; on peut en accorder ou en retirer à une personne. Tout est journalisé.
+interface RoleDef { key: GarageRole; label: string; permissions: Perm[] }
+const roles = ref<RoleDef[]>([])
+const manageable = ref<{ key: Perm; label: string }[]>([])
+const rightsOf = ref<User | null>(null)
+const rightsForm = ref<{ role: GarageRole; perms: Perm[] }>({ role: 'photographer', perms: [] })
+const rightsBusy = ref(false)
+const roleDefaults = (r: GarageRole) => roles.value.find((x) => x.key === r)?.permissions ?? []
+function openRights(u: User) {
+  rightsOf.value = u
+  rightsForm.value = { role: u.role as GarageRole, perms: [...(u.granted ?? [])] }
+}
+function onRoleChange() {
+  rightsForm.value.perms = [...roleDefaults(rightsForm.value.role)]
+}
+async function saveRights() {
+  const u = rightsOf.value
+  if (!u) return
+  const base = roleDefaults(rightsForm.value.role)
+  const grant = rightsForm.value.perms.filter((p) => !base.includes(p))
+  const revoke = base.filter((p) => !rightsForm.value.perms.includes(p) && manageable.value.some((m) => m.key === p))
+  rightsBusy.value = true
   try {
-    const n = await patch<User>(`/users/${u.id}`, { role })
+    const body: Record<string, unknown> = { permissions: { grant, revoke } }
+    if (rightsForm.value.role !== u.role) body.role = rightsForm.value.role
+    const n = await patch<User>(`/users/${u.id}`, body)
     users.value = (users.value ?? []).map((x) => (x.id === u.id ? { ...x, ...n } : x))
-    toast(`${u.name} est maintenant ${ROLE_LABEL[role].toLowerCase()}.`)
+    toast(`Droits de ${u.name} enregistrés.`)
+    rightsOf.value = null
   } catch (e) {
     toast(errorMessage(e), 'error')
+  } finally {
+    rightsBusy.value = false
   }
 }
 
@@ -71,10 +109,9 @@ async function removeUser(u: User) {
 }
 
 function userMenu(u: User): MenuItem[] {
+  if (u.role === 'group_admin' || u.role === 'super_admin') return []
   return [
-    u.role === 'manager'
-      ? { label: 'Passer en photographe', action: () => setRole(u, 'photographer') }
-      : { label: 'Passer en gérant', action: () => setRole(u, 'manager') },
+    { label: 'Rôle et droits', action: () => openRights(u) },
     { label: "Retirer l'accès", action: () => removeUser(u), danger: true },
   ]
 }
@@ -117,7 +154,7 @@ async function loadUsage() {
 const usagePct = computed(() => (usage.value && usage.value.quota ? Math.min(100, Math.round((usage.value.vehicles / usage.value.quota) * 100)) : 0))
 
 onMounted(() => {
-  loadUsers()
+  if (can('settings.users')) loadUsers()
   if (tab.value === 'photos' || tab.value === 'docs') loadGarage()
   if (tab.value === 'plan') loadUsage()
 })
@@ -154,10 +191,13 @@ onMounted(() => {
                   <span class="muted" style="font-size: 12px">{{ u.email }}</span>
                 </span>
               </td>
-              <td>{{ ROLE_LABEL[u.role] }}</td>
+              <td>
+                {{ ROLE_LABEL[u.role] }}
+                <span v-if="(u.permissions?.grant.length ?? 0) + (u.permissions?.revoke.length ?? 0)" class="small muted" title="Droits ajustés pour cette personne"> · droits ajustés</span>
+              </td>
               <td class="soft hide-s">{{ u.invited ? 'Jamais connecté' : 'Déjà connecté' }}</td>
               <td style="text-align: right">
-                <MoreMenu v-if="u.id !== session.user?.id" :items="userMenu(u)" label="Gérer" />
+                <MoreMenu v-if="u.id !== session.user?.id && userMenu(u).length" :items="userMenu(u)" label="Gérer" />
               </td>
             </tr>
           </tbody>
@@ -171,7 +211,35 @@ onMounted(() => {
     </section>
 
     <InviteModal v-if="inviteOpen" @close="inviteOpen = false" @created="onInvited" />
+
+    <AppModal v-if="rightsOf" :title="`Rôle et droits de ${rightsOf.name}`" @close="rightsOf = null">
+      <div class="col" style="gap: 14px">
+        <label class="lbl">
+          Rôle
+          <select v-model="rightsForm.role" class="f" @change="onRoleChange">
+            <option v-for="r in roles" :key="r.key" :value="r.key">{{ r.label }}</option>
+          </select>
+          <span class="hint">{{ ROLE_HELP[rightsForm.role] }}</span>
+        </label>
+        <fieldset class="perms">
+          <legend>Droits</legend>
+          <label v-for="m in manageable" :key="m.key" class="chk">
+            <input v-model="rightsForm.perms" type="checkbox" :value="m.key" />
+            {{ m.label }}
+            <span v-if="roleDefaults(rightsForm.role).includes(m.key) !== rightsForm.perms.includes(m.key)" class="small" style="color: var(--amber-ink)">(ajusté)</span>
+          </label>
+        </fieldset>
+        <p class="small muted" style="margin: 0">Un droit n'a d'effet que si l'activité est ouverte pour le garage (réglée par le groupe). Chaque changement est inscrit dans le journal.</p>
+      </div>
+      <template #footer>
+        <button type="button" class="btn" @click="rightsOf = null">Annuler</button>
+        <button type="button" class="btn btn-primary" :disabled="rightsBusy" @click="saveRights"><span v-if="rightsBusy" class="spinner" aria-hidden="true" />Enregistrer</button>
+      </template>
+    </AppModal>
   </template>
+
+  <LocationsPanel v-if="tab === 'lieux'" />
+  <ActivityLog v-if="tab === 'journal'" />
 
   <!-- Photos -->
   <section v-if="tab === 'photos'" class="card" aria-label="Photos">
@@ -280,6 +348,20 @@ onMounted(() => {
 </template>
 
 <style scoped>
+.perms {
+  border: 1px solid #e3e3e3;
+  border-radius: 10px;
+  padding: 10px 14px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+}
+.perms legend {
+  font-weight: 600;
+  font-size: 13px;
+  padding: 0 4px;
+}
 .urow {
   display: flex;
   justify-content: space-between;
