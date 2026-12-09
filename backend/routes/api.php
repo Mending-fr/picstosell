@@ -4,6 +4,11 @@ use App\Http\Controllers\Api\Admin\AiConfigController;
 use App\Http\Controllers\Api\Admin\ComparisonController;
 use App\Http\Controllers\Api\Admin\BackdropController;
 use App\Http\Controllers\Api\Admin\GarageAdminController;
+use App\Http\Controllers\Api\Admin\GroupAdminController;
+use App\Http\Controllers\Api\ActivityController;
+use App\Http\Controllers\Api\CampaignController;
+use App\Http\Controllers\Api\ContextController;
+use App\Http\Controllers\Api\GroupController;
 use App\Http\Controllers\Api\BackdropChoiceController;
 use App\Http\Controllers\Api\Admin\SiteThemeController;
 use App\Http\Controllers\Api\Admin\UserAdminController;
@@ -45,6 +50,10 @@ Route::prefix('v1')->group(function () {
             Route::post('invitations', [UserAdminController::class, 'invite']);
             Route::post('invitations/{invitation}/resend', [UserAdminController::class, 'resend']);
             Route::delete('invitations/{invitation}', [UserAdminController::class, 'revoke']);
+            Route::get('groups', [GroupAdminController::class, 'index']);
+            Route::post('groups', [GroupAdminController::class, 'store']);
+            Route::patch('groups/{group}', [GroupAdminController::class, 'update']);
+            Route::delete('groups/{group}', [GroupAdminController::class, 'destroy']);
             Route::post('garages', [GarageAdminController::class, 'store']);
             Route::patch('garages/{garage}', [GarageAdminController::class, 'update']);
             Route::get('garages/{garage}/site-theme', [SiteThemeController::class, 'index']);
@@ -70,6 +79,7 @@ Route::prefix('v1')->group(function () {
 
         Route::middleware('garage')->group(function () {
             // Accessibles aussi aux employés (photos)
+            Route::get('context', ContextController::class);
             Route::get('dashboard', DashboardController::class);
             Route::get('vehicles', [VehicleController::class, 'index']);
             Route::post('vehicles', [VehicleController::class, 'store']);
@@ -85,6 +95,75 @@ Route::prefix('v1')->group(function () {
             Route::post('inventories/{id}/reads', [InventoryController::class, 'reads'])->whereNumber('id')->middleware('throttle:240,1');
             Route::post('inventories/{id}/finish', [InventoryController::class, 'finish'])->whereNumber('id');
             Route::patch('inventories/{id}/plates/{plateId}', [InventoryController::class, 'plate'])->whereNumber(['id', 'plateId']);
+            Route::get('vehicles/{id}/timeline', [VehicleController::class, 'timeline'])->whereNumber('id');
+            Route::post('vehicles/{id}/type', [VehicleController::class, 'type'])->whereNumber('id')->middleware('perm:vehicles.change_type');
+            Route::post('vehicles/{id}/showroom', [VehicleController::class, 'showroom'])->whereNumber('id')->middleware('perm:vehicles.showroom');
+
+            // Inventaire complet : comptage sur le terrain
+            Route::middleware('perm:inventory.full.count,inventory.full.manage')->group(function () {
+                Route::get('campaigns/mine', [CampaignController::class, 'mine']);
+                Route::get('campaigns/{id}/field', [CampaignController::class, 'fieldView'])->whereNumber('id');
+            });
+            // Inventaire complet : validation (signalement des anomalies)
+            Route::middleware('perm:inventory.full.declare,inventory.full.manage')->group(function () {
+                Route::get('campaigns', [CampaignController::class, 'index']);
+                Route::get('campaigns/{id}', [CampaignController::class, 'show'])->whereNumber('id');
+                Route::get('campaigns/{id}/anomalies', [CampaignController::class, 'anomalies'])->whereNumber('id');
+                Route::put('campaigns/{id}/anomalies/{anomalyId}/resolution', [CampaignController::class, 'resolve'])->whereNumber(['id', 'anomalyId']);
+                Route::delete('campaigns/{id}/anomalies/{anomalyId}/resolution', [CampaignController::class, 'unresolve'])->whereNumber(['id', 'anomalyId']);
+                Route::post('campaigns/{id}/anomalies/bulk', [CampaignController::class, 'bulk'])->whereNumber('id');
+                Route::post('campaigns/{id}/anomalies/{anomalyId}/attachments', [CampaignController::class, 'attach'])->whereNumber(['id', 'anomalyId']);
+                Route::post('campaigns/{id}/references', [CampaignController::class, 'reference'])->whereNumber('id');
+                Route::get('campaigns/{id}/expected', [CampaignController::class, 'expected'])->whereNumber('id');
+            });
+            // Inventaire complet : préparation, pilotage, validation finale
+            Route::middleware('perm:inventory.full.manage')->group(function () {
+                Route::post('campaigns', [CampaignController::class, 'store']);
+                Route::patch('campaigns/{id}', [CampaignController::class, 'update'])->whereNumber('id');
+                Route::delete('campaigns/{id}', [CampaignController::class, 'destroy'])->whereNumber('id');
+                Route::post('campaigns/{id}/imports', [CampaignController::class, 'import'])->whereNumber('id');
+                Route::get('campaigns/{id}/imports/{importId}', [CampaignController::class, 'showImport'])->whereNumber(['id', 'importId']);
+                Route::post('campaigns/{id}/imports/{importId}/apply', [CampaignController::class, 'applyImport'])->whereNumber(['id', 'importId']);
+                Route::delete('campaigns/{id}/imports/{importId}', [CampaignController::class, 'cancelImport'])->whereNumber(['id', 'importId']);
+                Route::post('campaigns/{id}/teams', [CampaignController::class, 'storeTeam'])->whereNumber('id');
+                Route::put('campaigns/{id}/teams/{teamId}', [CampaignController::class, 'updateTeam'])->whereNumber(['id', 'teamId']);
+                Route::delete('campaigns/{id}/teams/{teamId}', [CampaignController::class, 'destroyTeam'])->whereNumber(['id', 'teamId']);
+                Route::post('campaigns/{id}/start', [CampaignController::class, 'start'])->whereNumber('id');
+                Route::post('campaigns/{id}/close', [CampaignController::class, 'close'])->whereNumber('id');
+                Route::post('campaigns/{id}/reopen', [CampaignController::class, 'reopen'])->whereNumber('id');
+                Route::get('campaigns/{id}/progress', [CampaignController::class, 'progress'])->whereNumber('id');
+                Route::post('campaigns/{id}/validate', [CampaignController::class, 'validateCampaign'])->whereNumber('id');
+                Route::get('campaigns/{id}/export', [CampaignController::class, 'export'])->whereNumber('id');
+                Route::get('campaigns/{id}/pv', [CampaignController::class, 'pv'])->whereNumber('id');
+            });
+
+            // Lieux et zones : garage (settings.locations) ou groupe (settings.group), vérifié dans le contrôleur.
+            Route::middleware('perm:settings.locations,settings.group')->group(function () {
+                Route::post('inventory-locations', [InventoryLocationController::class, 'store']);
+                Route::patch('inventory-locations/{id}', [InventoryLocationController::class, 'update'])->whereNumber('id');
+                Route::delete('inventory-locations/{id}', [InventoryLocationController::class, 'destroy'])->whereNumber('id');
+                Route::post('inventory-locations/{id}/zones', [InventoryLocationController::class, 'storeZone'])->whereNumber('id');
+                Route::patch('inventory-locations/{id}/zones/{zoneId}', [InventoryLocationController::class, 'updateZone'])->whereNumber(['id', 'zoneId']);
+                Route::delete('inventory-locations/{id}/zones/{zoneId}', [InventoryLocationController::class, 'destroyZone'])->whereNumber(['id', 'zoneId']);
+            });
+
+            // Équipe et droits
+            Route::middleware('perm:settings.users')->group(function () {
+                Route::get('users', [UserController::class, 'index']);
+                Route::patch('users/{id}', [UserController::class, 'update'])->whereNumber('id');
+                Route::delete('users/{id}', [UserController::class, 'destroy'])->whereNumber('id');
+                Route::post('invitations', [UserController::class, 'invite']);
+                Route::post('invitations/{id}/resend', [UserController::class, 'resend'])->whereNumber('id');
+                Route::delete('invitations/{id}', [UserController::class, 'revoke'])->whereNumber('id');
+            });
+
+            // Groupe (droit settings.group vérifié dans le contrôleur)
+            Route::get('group', [GroupController::class, 'show']);
+            Route::patch('group', [GroupController::class, 'update']);
+            Route::patch('group/garages/{garageId}', [GroupController::class, 'garageSettings'])->whereNumber('garageId');
+            Route::get('group/users', [GroupController::class, 'users']);
+            Route::put('group/users/{userId}/garages', [GroupController::class, 'access'])->whereNumber('userId');
+
             Route::post('vehicles/{id}/uploads', [PhotoController::class, 'uploads'])->whereNumber('id');
             Route::post('vehicles/{id}/photos', [PhotoController::class, 'store'])->whereNumber('id');
             Route::post('vehicles/{id}/renders', [PhotoController::class, 'renders'])->whereNumber('id');
@@ -108,10 +187,6 @@ Route::prefix('v1')->group(function () {
                 Route::post('renders/{id}/approve', [RenderController::class, 'approve'])->whereNumber('id');
                 Route::post('renders/{id}/keep-original', [RenderController::class, 'keepOriginal'])->whereNumber('id');
 
-                Route::post('inventory-locations', [InventoryLocationController::class, 'store']);
-                Route::patch('inventory-locations/{id}', [InventoryLocationController::class, 'update'])->whereNumber('id');
-                Route::delete('inventory-locations/{id}', [InventoryLocationController::class, 'destroy'])->whereNumber('id');
-
                 Route::get('showrooms', [ShowroomController::class, 'index']);
                 Route::get('backdrop', [BackdropChoiceController::class, 'index']);
                 Route::put('backdrop', [BackdropChoiceController::class, 'choose']);
@@ -130,14 +205,8 @@ Route::prefix('v1')->group(function () {
                 Route::patch('garage', [GarageController::class, 'update']);
                 Route::post('garage/logo', [GarageController::class, 'logo']);
 
-                Route::get('users', [UserController::class, 'index']);
-                Route::patch('users/{id}', [UserController::class, 'update'])->whereNumber('id');
-                Route::delete('users/{id}', [UserController::class, 'destroy'])->whereNumber('id');
-                Route::post('invitations', [UserController::class, 'invite']);
-                Route::post('invitations/{id}/resend', [UserController::class, 'resend'])->whereNumber('id');
-                Route::delete('invitations/{id}', [UserController::class, 'revoke'])->whereNumber('id');
-
                 Route::get('usage', UsageController::class);
+                Route::get('activity', [ActivityController::class, 'index']);
             });
         });
     });

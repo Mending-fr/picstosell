@@ -15,11 +15,14 @@ class Invitation extends Model
 
     public const ROLE_LABELS = [
         'super_admin' => 'Admin Mending',
+        'group_admin' => 'Administrateur du groupe',
         'manager' => 'Gérant',
+        'declarant' => 'Responsable atelier / Rent',
+        'counter' => 'Compteur',
         'photographer' => 'Photographe',
     ];
 
-    protected $fillable = ['token', 'email', 'name', 'role', 'garage_id', 'invited_by', 'emailed_at', 'expires_at', 'accepted_at'];
+    protected $fillable = ['token', 'email', 'name', 'role', 'garage_id', 'group_id', 'invited_by', 'emailed_at', 'expires_at', 'accepted_at'];
 
     protected function casts(): array
     {
@@ -70,6 +73,7 @@ class Invitation extends Model
             'role_label' => $this->roleLabel(),
             'garage_id' => $this->garage_id,
             'garage_name' => $this->garage?->name,
+            'group_id' => $this->group_id,
             'invited_by' => $this->inviter?->name,
             'link' => $this->url(),
             'emailed_at' => $this->emailed_at?->toIso8601String(),

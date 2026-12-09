@@ -15,7 +15,10 @@ class Vehicle extends Model
 {
     use SoftDeletes;
 
-    public const STATUSES = ['to_photograph', 'processing', 'to_review', 'ready', 'online', 'sold', 'archived'];
+    public const STATUSES = ['stock', 'to_photograph', 'processing', 'to_review', 'ready', 'online', 'sold', 'archived'];
+
+    /** Types de véhicules : neuf, occasion, remplacement (Rent), démonstration / collaborateur. */
+    public const TYPES = ['VN', 'VO', 'VR', 'VD'];
 
     public const FUELS = ['essence', 'diesel', 'hybride', 'hybride_rechargeable', 'electrique', 'gpl', 'autre'];
 
@@ -45,6 +48,9 @@ class Vehicle extends Model
             'first_hand' => 'boolean',
             'published_at' => 'datetime',
             'sold_at' => 'datetime',
+            'in_showroom' => 'boolean',
+            'dms_data' => 'array',
+            'dms_seen_at' => 'datetime',
         ];
     }
 
@@ -71,12 +77,15 @@ class Vehicle extends Model
 
     public function scopePublished(Builder $q): Builder
     {
-        return $q->where('status', 'online')->whereNotNull('published_at');
+        return $q->where('in_showroom', true)->where('status', 'online')->whereNotNull('published_at');
     }
 
     /** Normalise une plaque française : AB123CD -> AB-123-CD. */
-    public static function normalizePlate(string $plate): string
+    public static function normalizePlate(?string $plate): ?string
     {
+        if ($plate === null || trim($plate) === '') {
+            return null;
+        }
         $p = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $plate));
         if (preg_match('/^([A-Z]{2})(\d{3})([A-Z]{2})$/', $p, $m)) {
             return "{$m[1]}-{$m[2]}-{$m[3]}";
@@ -117,7 +126,7 @@ class Vehicle extends Model
 
     public function label(): string
     {
-        return trim(($this->make ?? '').' '.($this->model ?? '')) ?: $this->plate;
+        return trim(($this->make ?? '').' '.($this->model ?? '')) ?: ($this->plate ?: ($this->vin ?: 'Véhicule'));
     }
 
     public function daysInStock(): int
@@ -197,7 +206,7 @@ class Vehicle extends Model
     /** Recalcule le statut à partir des photos et des rendus (sans toucher aux statuts online/sold/archived). */
     public function refreshStatus(): void
     {
-        if (in_array($this->status, ['online', 'sold', 'archived'], true)) {
+        if (! $this->in_showroom || in_array($this->status, ['online', 'sold', 'archived', 'stock'], true)) {
             return;
         }
         $this->load(['photos', 'renders']);
@@ -245,6 +254,12 @@ class Vehicle extends Model
             'id' => $this->id,
             'plate' => $this->plate,
             'vin' => $this->vin,
+            'type' => $this->type,
+            'in_showroom' => (bool) $this->in_showroom,
+            'source' => $this->source,
+            'dms_dossier' => $this->dms_dossier,
+            'dms_location' => $this->dms_location,
+            'dms_seen_at' => $this->dms_seen_at?->toIso8601String(),
             'make' => $this->make,
             'model' => $this->model,
             'version' => $this->version,

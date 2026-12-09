@@ -7,7 +7,8 @@ class DashboardController extends Controller
     public function __invoke()
     {
         $g = $this->garage();
-        $v = $g->vehicles();
+        // Le tableau de bord suit le showroom : les véhicules gardés pour l'inventaire seul n'y figurent pas.
+        $v = $g->vehicles()->where('in_showroom', true);
         $count = fn (string $s) => (clone $v)->where('status', $s)->count();
 
         $counts = [

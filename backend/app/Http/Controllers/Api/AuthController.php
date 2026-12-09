@@ -37,13 +37,13 @@ class AuthController extends Controller
     public function me(Request $request)
     {
         $user = $request->user();
-        $garages = $user->isSuperAdmin()
-            ? Garage::orderBy('name')->get()
-            : collect([$user->garage])->filter();
+        $garages = $user->accessibleGarages();
+        $home = $user->garage ?? ($user->isGroupAdmin() ? $garages->first() : null);
 
         return [
             'user' => $user->toApi(),
-            'garage' => $user->garage?->toApi(),
+            'group' => $user->group ? ['id' => $user->group->id, 'name' => $user->group->name] : null,
+            'garage' => $home?->toApi(),
             'garages' => $garages->map->summary()->values(),
         ];
     }

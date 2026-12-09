@@ -31,7 +31,29 @@ class Garage extends Model
 
     protected function casts(): array
     {
-        return ['settings' => 'array'];
+        return ['settings' => 'array', 'module_settings' => 'array'];
+    }
+
+    public function group(): BelongsTo
+    {
+        return $this->belongsTo(Group::class);
+    }
+
+    public function locations(): HasMany
+    {
+        return $this->hasMany(InventoryLocation::class);
+    }
+
+    /** Activités appliquées au garage (inventaire simple, complet, types de véhicules). */
+    public function modules(): array
+    {
+        return \App\Services\Access\Settings::for($this);
+    }
+
+    /** Types de véhicules activés pour ce garage. */
+    public function vehicleTypes(): array
+    {
+        return $this->modules()['vehicle_types'];
     }
 
     protected static function booted(): void
@@ -188,8 +210,8 @@ class Garage extends Model
 
     public function todoCount(): int
     {
-        $v = $this->vehicles()->whereIn('status', ['to_review', 'ready'])->count();
-        $sold = $this->vehicles()->where('status', 'sold')->whereNotNull('published_at')->count();
+        $v = $this->vehicles()->where('in_showroom', true)->whereIn('status', ['to_review', 'ready'])->count();
+        $sold = $this->vehicles()->where('in_showroom', true)->where('status', 'sold')->whereNotNull('published_at')->count();
 
         return $v + $sold + $this->leads()->where('status', 'new')->count();
     }
@@ -205,6 +227,7 @@ class Garage extends Model
             'color' => $this->color(),
             'todo_count' => $this->todoCount(),
             'is_demo' => $this->isDemo(),
+            'group_id' => $this->group_id,
         ];
     }
 
@@ -229,6 +252,9 @@ class Garage extends Model
             'settings' => array_merge(self::DEFAULT_SETTINGS, $this->settings ?? []),
             'ai_config_id' => $this->ai_config_id,
             'is_demo' => $this->isDemo(),
+            'group_id' => $this->group_id,
+            'group_name' => $this->group?->name,
+            'modules' => $this->modules(),
         ];
     }
 }

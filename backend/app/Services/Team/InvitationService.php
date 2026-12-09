@@ -35,7 +35,8 @@ class InvitationService
             'email' => $email,
             'name' => isset($data['name']) && trim((string) $data['name']) !== '' ? trim($data['name']) : null,
             'role' => $data['role'],
-            'garage_id' => $data['role'] === 'super_admin' ? null : ($data['garage_id'] ?? null),
+            'garage_id' => in_array($data['role'], ['super_admin', 'group_admin'], true) ? null : ($data['garage_id'] ?? null),
+            'group_id' => $data['role'] === 'group_admin' ? ($data['group_id'] ?? null) : null,
             'invited_by' => $by->id,
             'expires_at' => now()->addDays(Invitation::DAYS),
         ]);
@@ -85,7 +86,9 @@ class InvitationService
     {
         abort_if($inv->accepted_at !== null, 410, 'Cette invitation a déjà été utilisée. Connectez-vous avec votre adresse e-mail.');
         abort_if($inv->isExpired(), 410, "Cette invitation a expiré. Demandez à la personne qui vous a invité de vous en renvoyer une.");
-        if ($inv->role !== 'super_admin') {
+        if ($inv->role === 'group_admin') {
+            abort_if(! $inv->group_id || ! \App\Models\Group::find($inv->group_id), 410, "Le groupe de cette invitation n'existe plus.");
+        } elseif ($inv->role !== 'super_admin') {
             abort_if(! $inv->garage, 410, "Le garage de cette invitation n'existe plus.");
         }
 
@@ -103,7 +106,8 @@ class InvitationService
                 'email' => $email,
                 'password' => $data['password'],
                 'role' => $inv->role,
-                'garage_id' => $inv->role === 'super_admin' ? null : $inv->garage_id,
+                'garage_id' => in_array($inv->role, ['super_admin', 'group_admin'], true) ? null : $inv->garage_id,
+                'group_id' => $inv->role === 'group_admin' ? $inv->group_id : null,
             ]);
             $user->forceFill(['email_verified_at' => $inv->email ? now() : null, 'last_login_at' => now()])->save();
             $inv->update(['accepted_at' => now()]);

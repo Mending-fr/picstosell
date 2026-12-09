@@ -56,7 +56,8 @@ class UserAdminController extends Controller
         abort_if($user->id === $request->user()->id, 422, 'Vous ne pouvez pas changer votre propre rôle.');
         $user->update([
             'role' => $data['role'],
-            'garage_id' => $data['role'] === 'super_admin' ? null : $data['garage_id'],
+            'garage_id' => in_array($data['role'], ['super_admin', 'group_admin'], true) ? null : $data['garage_id'],
+            'group_id' => $data['role'] === 'group_admin' ? $data['group_id'] : null,
         ]);
 
         return $user->load('garage')->toApi() + ['garage_name' => $user->garage?->name];
@@ -74,8 +75,9 @@ class UserAdminController extends Controller
     private function roleRules(): array
     {
         return [
-            'role' => ['required', Rule::in(['super_admin', 'manager', 'photographer'])],
-            'garage_id' => 'nullable|required_unless:role,super_admin|integer|exists:garages,id',
+            'role' => ['required', Rule::in(\App\Models\User::ROLES)],
+            'garage_id' => 'nullable|required_unless:role,super_admin,group_admin|integer|exists:garages,id',
+            'group_id' => 'nullable|required_if:role,group_admin|integer|exists:groups,id',
         ];
     }
 }

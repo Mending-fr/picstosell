@@ -34,6 +34,26 @@ class Inventory extends Model
         return $this->belongsTo(InventoryLocation::class, 'location_id');
     }
 
+    public function campaign(): BelongsTo
+    {
+        return $this->belongsTo(InventoryCampaign::class, 'campaign_id');
+    }
+
+    public function zone(): BelongsTo
+    {
+        return $this->belongsTo(InventoryZone::class, 'zone_id');
+    }
+
+    public function team(): BelongsTo
+    {
+        return $this->belongsTo(InventoryTeam::class, 'team_id');
+    }
+
+    public function reads(): HasMany
+    {
+        return $this->hasMany(InventoryRead::class);
+    }
+
     public function frames(): HasMany
     {
         return $this->hasMany(InventoryFrame::class);
@@ -44,10 +64,39 @@ class Inventory extends Model
         return $this->hasMany(InventoryPlate::class);
     }
 
-    /** Voitures du parc à retrouver sur le terrain : ni vendues ni archivées. */
+    /**
+     * Voitures à retrouver pendant ce tour.
+     * Inventaire simple : celles du garage, ni vendues ni archivées, des types activés.
+     * Inventaire complet : le stock théorique de la campagne pour ce garage, limité aux types acceptés par la zone.
+     */
     public function expectedVehicles()
     {
-        return $this->garage->vehicles()->whereNotIn('status', ['sold', 'archived'])->get();
+        if ($this->campaign_id) {
+            $zone = $this->zone;
+            $ids = InventoryExpected::where('campaign_id', $this->campaign_id)->where('garage_id', $this->garage_id)
+                ->when($zone && $zone->vehicle_types, fn ($q) => $q->whereIn('type', $zone->vehicle_types))
+                ->pluck('vehicle_id');
+
+            return Vehicle::whereIn('id', $ids)->get();
+        }
+
+        return $this->garage->vehicles()->whereNotIn('status', ['sold', 'archived'])->whereIn('type', $this->garage->vehicleTypes())->get();
+    }
+
+    /**
+     * Voitures que les lectures peuvent reconnaître. Inventaire complet : tout le stock de la campagne
+     * et les voitures de tous ses garages (une voiture d'un autre site doit être reconnue).
+     */
+    public function candidateVehicles()
+    {
+        if ($this->campaign_id) {
+            $campaign = $this->campaign;
+            $ids = InventoryExpected::where('campaign_id', $this->campaign_id)->pluck('vehicle_id');
+
+            return Vehicle::where(fn ($q) => $q->whereIn('id', $ids)->orWhere(fn ($w) => $w->whereIn('garage_id', $campaign->garageIds())->whereNotIn('status', ['sold', 'archived'])))->get();
+        }
+
+        return $this->expectedVehicles();
     }
 
     /**
@@ -58,6 +107,9 @@ class Inventory extends Model
      */
     public function missedBeforeIds(): array
     {
+        if ($this->campaign_id) {
+            return [];
+        }
         // On compare au tour précédent du même lieu : l'atelier ne dit rien du parc.
         $prev = self::where('garage_id', $this->garage_id)->where('status', 'done')->where('id', '<', $this->id)
             ->where(fn ($q) => $this->location_id ? $q->where('location_id', $this->location_id) : $q->whereNull('location_id'))
@@ -96,6 +148,9 @@ class Inventory extends Model
             'status' => $this->status,
             'user' => $this->user?->name,
             'location' => $this->location?->toApi(),
+            'campaign_id' => $this->campaign_id,
+            'zone' => $this->zone?->toApi(),
+            'team_id' => $this->team_id,
             'created_at' => $this->created_at?->toIso8601String(),
             'finished_at' => $this->finished_at?->toIso8601String(),
             'frames' => $this->frames()->count(),
@@ -118,7 +173,7 @@ class Inventory extends Model
         $latest = Sightings::latest($this->garage_id);
         $elsewhere = $this->elsewhere($latest);
         $where = fn (object $s) => ['location' => $s->location, 'at' => $s->at->toIso8601String(), 'inventory_id' => $s->inventory_id];
-        $car = fn (Vehicle $v) => ['id' => $v->id, 'plate' => $v->plate, 'label' => trim($v->label().' '.($v->version ?? '')), 'status' => $v->status, 'cover_url' => Media::url($v->coverPath()), 'missed_before' => in_array($v->id, $missedBefore, true)];
+        $car = fn (Vehicle $v) => ['id' => $v->id, 'plate' => $v->plate, 'vin' => $v->vin, 'type' => $v->type, 'label' => trim($v->label().' '.($v->version ?? '')), 'status' => $v->status, 'cover_url' => Media::url($v->coverPath()), 'missed_before' => in_array($v->id, $missedBefore, true)];
         $plate = function (InventoryPlate $p) use ($car, $elsewhere, $where) {
             $at = $p->seen_at ?? $p->updated_at;
             $later = $p->vehicle_id ? $elsewhere->get($p->vehicle_id) : null;
@@ -126,6 +181,7 @@ class Inventory extends Model
             return [
                 'id' => $p->id,
                 'plate' => $p->plate,
+                'kind' => $p->kind,
                 'seen' => $p->seen,
                 'seen_at' => $at?->toIso8601String(),
                 'sure' => $p->sure,
@@ -133,7 +189,8 @@ class Inventory extends Model
                 'image_url' => $p->frame ? Media::url($p->frame->path) : null,
                 'vehicle' => $p->vehicle ? $car($p->vehicle) : null,
                 // Lu un peu différemment de la plaque enregistrée (0 pour O, un caractère d'écart…).
-                'corrected' => $p->vehicle && $p->vehicle->plate !== $p->plate,
+                'corrected' => $p->vehicle && $p->kind === 'plate' && $p->vehicle->plate !== $p->plate,
+                'wrong_zone' => $p->vehicle && $this->zone && ! $this->zone->accepts($p->vehicle->type),
                 'lat' => $p->lat,
                 'lng' => $p->lng,
                 // Revue plus tard dans un autre lieu : la voiture a été déplacée depuis ce tour.

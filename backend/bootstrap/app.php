@@ -17,6 +17,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'garage' => \App\Http\Middleware\ResolveGarage::class,
             'role' => \App\Http\Middleware\RequireRole::class,
+            'perm' => \App\Http\Middleware\RequirePermission::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

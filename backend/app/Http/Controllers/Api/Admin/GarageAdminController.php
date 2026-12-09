@@ -15,6 +15,7 @@ class GarageAdminController
             'city' => 'nullable|string|max:80',
             'status' => ['nullable', Rule::in(Garage::STATUSES)],
             'vehicle_quota' => 'nullable|integer|min:0',
+            'group_id' => 'nullable|integer|exists:groups,id',
         ]);
         $g = Garage::create($data + ['status' => $data['status'] ?? 'onboarding']);
 
@@ -30,6 +31,7 @@ class GarageAdminController
             'ai_config_id' => 'sometimes|nullable|exists:ai_configs,id',
             'domain' => ['sometimes', 'nullable', 'string', 'max:190', Rule::unique('garages', 'domain')->ignore($garage->id)],
             'show_usage' => 'sometimes|boolean',
+            'group_id' => 'sometimes|nullable|integer|exists:groups,id',
         ]);
         if (array_key_exists('show_usage', $data)) {
             $data['settings'] = array_merge($garage->settings ?? [], ['show_usage' => $data['show_usage']]);

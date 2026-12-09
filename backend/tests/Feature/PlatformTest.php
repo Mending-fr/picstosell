@@ -41,8 +41,8 @@ class PlatformTest extends TestCase
 
         $this->getJson('/api/v1/vehicles/'.$other->id)->assertNotFound();
         $this->getJson('/api/v1/vehicles')->assertOk()->assertJsonCount(0, 'data');
-        // L'en-tête X-Garage-Id est ignoré pour un compte garage.
-        $this->getJson('/api/v1/vehicles', ['X-Garage-Id' => $b->id])->assertJsonCount(0, 'data');
+        // Un garage auquel le compte n'a pas accès est refusé, même demandé par l'en-tête X-Garage-Id.
+        $this->getJson('/api/v1/vehicles', ['X-Garage-Id' => $b->id])->assertForbidden();
     }
 
     public function test_un_employe_photo_ne_peut_pas_publier(): void
