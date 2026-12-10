@@ -2,10 +2,10 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { get, post, errorMessage } from '../api'
-import { session, isManager, toast, refreshSidebar } from '../session'
+import { session, isManager, can, toast, refreshSidebar } from '../session'
 import { relative, todayLabel, vehicleTitle } from '../labels'
 import { modals, openAdd, openPrice, typingIn } from '../modals'
-import type { Dashboard, Lead, TodoAction, TodoItem, Vehicle } from '../types'
+import type { CampaignSummary, Dashboard, Lead, TodoAction, TodoItem, Vehicle } from '../types'
 
 const router = useRouter()
 const data = ref<Dashboard | null>(null)
@@ -13,6 +13,31 @@ const names = ref<Record<number, string>>({})
 const error = ref('')
 const busyRow = ref<string | null>(null)
 const leads = ref<Lead[] | null>(null)
+
+// ---------- inventaire complet : planifier, ou reprendre celui en cours ----------
+const canPlan = computed(() => can('inventory.full.manage'))
+const campaigns = ref<CampaignSummary[] | null>(null)
+/** Inventaire pas encore validé (en préparation, comptage ou validation), le plus proche en date. */
+const openCampaign = computed(() => {
+  const open = (campaigns.value ?? []).filter((x) => x.status !== 'validated')
+  return open.sort((a, b) => (a.scheduled_on ?? '9999').localeCompare(b.scheduled_on ?? '9999'))[0] ?? null
+})
+const planHint = computed(() => {
+  if (!campaigns.value) return 'Chargement…'
+  const o = openCampaign.value
+  if (!o) return 'Stock, équipes, validation'
+  const when = o.scheduled_on ? ` le ${new Date(o.scheduled_on).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}` : ''
+  return `${o.name}${o.status === 'draft' ? ` prévu${when}` : ` : ${o.status_label.toLowerCase()}`}`
+})
+async function loadCampaigns() {
+  if (!canPlan.value) return
+  try {
+    campaigns.value = (await get<{ data: CampaignSummary[] }>('/campaigns')).data
+  } catch {
+    campaigns.value = []
+  }
+}
+onMounted(loadCampaigns)
 
 async function load() {
   error.value = ''
@@ -173,7 +198,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
       {{ error }} <button type="button" class="btn-link" style="min-height: 0" @click="load">Réessayer</button>
     </p>
 
-    <section aria-label="Actions principales" class="cards" :class="{ few: !isManager }">
+    <section aria-label="Actions principales" class="cards" :class="{ few: !isManager, plus: canPlan }">
       <button type="button" class="ac ac-add" aria-keyshortcuts="N" @click="openAdd">
         <span class="ac-ico" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2"><path d="M12 5v14M5 12h14" /></svg></span>
         <span class="ac-txt"><span class="ac-t big">Ajouter une voiture</span><span class="ac-x">Par la plaque ou le numéro de série</span></span>
@@ -202,6 +227,13 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
       <RouterLink v-else to="/vehicles?status=to_photograph" class="ac slate">
           <span class="ac-n">{{ c ? c.to_photograph : '' }}<span v-if="!c" class="skel" style="width: 20px; height: 20px" /></span>
           <span class="ac-txt"><span class="ac-t">À photographier</span><span class="ac-x">{{ !c ? 'Chargement…' : c.to_photograph ? carNames('request_photos') : 'Aucune voiture en attente' }}</span></span>
+      </RouterLink>
+
+      <RouterLink v-if="canPlan" :to="{ path: '/inventaires', query: { nouveau: '1' } }" class="ac violet">
+        <span class="ac-n" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="5" width="16" height="16" rx="2" /><path d="M8 3v4M16 3v4M4 10h16M9 15l2 2 4-4" /></svg>
+        </span>
+        <span class="ac-txt"><span class="ac-t">Planifier un inventaire</span><span class="ac-x">{{ planHint }}</span></span>
       </RouterLink>
     </section>
 
@@ -314,6 +346,12 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 }
 .cards.few {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.cards.plus {
+  grid-template-columns: 1.25fr repeat(4, minmax(0, 1fr));
+}
+.cards.few.plus {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 .ac {
   font: inherit;
@@ -445,12 +483,14 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 }
 .ac.amber .ac-n,
 .ac.green .ac-n,
-.ac.slate .ac-n {
+.ac.slate .ac-n,
+.ac.violet .ac-n {
   background: var(--t-tint);
 }
 .ac.amber .ac-n,
 .ac.green .ac-n,
 .ac.slate .ac-n,
+.ac.violet .ac-n,
 .ac.amber .ac-k,
 .ac.green .ac-k,
 .ac.slate .ac-k {
@@ -655,8 +695,14 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 }
 
 @media (max-width: 1200px) {
-  .cards {
+  .cards,
+  .cards.plus,
+  .cards.few.plus {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  /* Cinq cartes sur deux colonnes : la dernière prend toute la ligne. */
+  .cards.plus > .ac:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
   }
 }
 @media (max-width: 1000px) {
@@ -666,7 +712,9 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 }
 @media (max-width: 640px) {
   .cards,
-  .cards.few {
+  .cards.few,
+  .cards.plus,
+  .cards.few.plus {
     grid-template-columns: minmax(0, 1fr);
     gap: 10px;
   }

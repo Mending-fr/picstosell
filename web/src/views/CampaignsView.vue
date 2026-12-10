@@ -1,12 +1,13 @@
 <script setup lang="ts">
 // Inventaires complets : la liste et la création. Un inventaire peut couvrir plusieurs garages du groupe.
 import { computed, onMounted, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ApiError, get, post, errorMessage } from '../api'
 import { can, session, toast } from '../session'
 import AppModal from '../components/AppModal.vue'
 import type { Campaign, CampaignStatus, CampaignSummary } from '../types'
 
+const route = useRoute()
 const router = useRouter()
 const list = ref<CampaignSummary[] | null>(null)
 const error = ref('')
@@ -19,7 +20,6 @@ async function load() {
     error.value = errorMessage(e)
   }
 }
-onMounted(load)
 
 const PILL: Record<CampaignStatus, string> = { draft: 'grey', counting: 'blue', validating: 'amber', validated: 'green' }
 const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : '–')
@@ -43,6 +43,14 @@ function openCreate() {
   errors.value = {}
   creating.value = true
 }
+onMounted(() => {
+  load()
+  // Depuis l'accueil (« Planifier un inventaire ») : la création s'ouvre directement.
+  if (route.query.nouveau && can('inventory.full.manage')) {
+    router.replace({ query: {} })
+    openCreate()
+  }
+})
 async function create() {
   errors.value = {}
   if (!form.name.trim()) errors.value.name = "Donnez un nom à l'inventaire."
