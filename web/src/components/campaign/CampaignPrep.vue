@@ -97,7 +97,7 @@ async function cancelPreview() {
 
 // ---------- équipes ----------
 interface Setup {
-  people: { id: number; name: string; role_label: string; garage_ids: number[] }[]
+  people: { id: number; name: string; role_label: string; garage_ids: number[]; pending?: boolean }[]
   locations: Record<number, InventoryLocation[]>
   garages: { id: number; name: string }[]
 }
@@ -127,6 +127,75 @@ function openTeam(t: CampaignTeam | 'new') {
     teamForm.assignments = t.assignments.map((a) => ({ garage_id: a.garage_id, location_id: a.zone_id ? null : a.location_id, zone_id: a.zone_id }))
   }
   if (!setup.value) loadSetup()
+  personForm.open = false
+  placeForm.open = false
+  created.value = []
+}
+
+// ---------- créer une personne sans quitter la fenêtre : compte immédiat, lien d'activation ----------
+const personForm = reactive({ open: false, name: '', role: 'counter' as 'counter' | 'declarant', garage_id: 0, email: '', error: '', busy: false })
+/** Comptes créés dans cette fenêtre, avec leur lien d'activation à transmettre. */
+const created = ref<{ name: string; link: string; emailed: boolean }[]>([])
+function startPerson() {
+  Object.assign(personForm, { open: true, name: '', role: 'counter', garage_id: props.campaign.garages[0]?.id ?? 0, email: '', error: '' })
+}
+async function createPerson() {
+  personForm.error = ''
+  if (!personForm.name.trim()) {
+    personForm.error = 'Indiquez le prénom et le nom.'
+    return
+  }
+  personForm.busy = true
+  try {
+    const r = await post<{ person: Setup['people'][number]; invitation: { link: string; email: string | null } }>(`/campaigns/${props.campaign.id}/people`, {
+      name: personForm.name.trim(),
+      role: personForm.role,
+      garage_id: personForm.garage_id,
+      email: personForm.email.trim() || null,
+    })
+    if (setup.value) setup.value.people = [...setup.value.people, r.person].sort((a, b) => a.name.localeCompare(b.name))
+    if (!teamForm.member_ids.includes(r.person.id)) teamForm.member_ids.push(r.person.id)
+    created.value.push({ name: r.person.name, link: r.invitation.link, emailed: !!r.invitation.email })
+    personForm.open = false
+  } catch (e) {
+    personForm.error = e instanceof ApiError && e.status === 422 && Object.keys(e.errors).length ? Object.values(e.errors)[0][0] : errorMessage(e)
+  } finally {
+    personForm.busy = false
+  }
+}
+async function copyLink(link: string) {
+  try {
+    await navigator.clipboard.writeText(link)
+    toast('Lien copié.')
+  } catch {
+    window.prompt('Copiez le lien :', link)
+  }
+}
+
+// ---------- créer un lieu sans quitter la fenêtre : ajouté aussitôt aux zones de l'équipe ----------
+const placeForm = reactive({ open: false, garage_id: 0, name: '', zones: '', error: '', busy: false })
+function startPlace() {
+  Object.assign(placeForm, { open: true, garage_id: props.campaign.garages[0]?.id ?? 0, name: '', zones: '', error: '' })
+}
+async function createPlace() {
+  placeForm.error = ''
+  if (!placeForm.name.trim()) {
+    placeForm.error = 'Donnez un nom au lieu.'
+    return
+  }
+  placeForm.busy = true
+  try {
+    const zones = placeForm.zones.split(',').map((z) => z.trim()).filter(Boolean).map((name) => ({ name }))
+    const loc = await post<InventoryLocation>(`/campaigns/${props.campaign.id}/locations`, { garage_id: placeForm.garage_id, name: placeForm.name.trim(), zones })
+    if (setup.value) setup.value.locations = { ...setup.value.locations, [placeForm.garage_id]: [...(setup.value.locations[placeForm.garage_id] ?? []), loc] }
+    teamForm.assignments.push({ garage_id: placeForm.garage_id, location_id: loc.id, zone_id: null })
+    toast(`${loc.name} est créé et ajouté aux zones de l'équipe.`)
+    placeForm.open = false
+  } catch (e) {
+    placeForm.error = e instanceof ApiError && e.status === 422 && Object.keys(e.errors).length ? Object.values(e.errors)[0][0] : errorMessage(e)
+  } finally {
+    placeForm.busy = false
+  }
 }
 /** Choix « lieu entier » ou « zone » d'un garage, en une seule liste. */
 function placeOptions(garageId: number) {
@@ -324,12 +393,43 @@ const fmtDate = (d: string | null) => (d ? new Date(d).toLocaleDateString('fr-FR
       <fieldset class="box">
         <legend>Membres</legend>
         <p v-if="!setup" class="small muted" style="margin: 0">Chargement…</p>
-        <p v-else-if="!setup.people.length" class="small muted" style="margin: 0">Personne ne peut compter dans ces garages. Donnez le droit « Compter dans un inventaire complet » dans Réglages, Équipe et droits.</p>
+        <p v-else-if="!setup.people.length" class="small muted" style="margin: 0">Personne ne peut encore compter dans ces garages : créez une personne ci-dessous, ou donnez le droit « Compter dans un inventaire complet » dans Réglages, Équipe et droits.</p>
         <div class="people">
           <label v-for="p in setup?.people ?? []" :key="p.id" class="chk">
             <input v-model="teamForm.member_ids" type="checkbox" :value="p.id" />
             {{ p.name }} <span class="small muted">{{ p.role_label }} · {{ p.garage_ids.map(garageName).join(', ') }}</span>
+            <span v-if="p.pending" class="cpill amber" title="Compte créé, mot de passe pas encore choisi">à activer</span>
           </label>
+        </div>
+        <div v-if="personForm.open" class="inl">
+          <div class="row" style="gap: 8px; flex-wrap: wrap; align-items: flex-end">
+            <label class="lbl" style="flex: 2; min-width: 180px">Prénom et nom<input v-model="personForm.name" class="f f-sm" maxlength="120" @keydown.enter.prevent="createPerson" /></label>
+            <label class="lbl" style="flex: 1; min-width: 150px">
+              Rôle
+              <select v-model="personForm.role" class="f f-sm">
+                <option value="counter">Compteur</option>
+                <option value="declarant">Responsable atelier / Rent</option>
+              </select>
+            </label>
+            <label v-if="campaign.garages.length > 1" class="lbl" style="flex: 1; min-width: 150px">
+              Garage
+              <select v-model="personForm.garage_id" class="f f-sm">
+                <option v-for="g in campaign.garages" :key="g.id" :value="g.id">{{ g.name }}</option>
+              </select>
+            </label>
+            <label class="lbl" style="flex: 2; min-width: 180px">E-mail <span class="muted" style="font-weight: 400">(facultatif)</span><input v-model="personForm.email" type="email" class="f f-sm" maxlength="160" @keydown.enter.prevent="createPerson" /></label>
+          </div>
+          <span v-if="personForm.error" class="err">{{ personForm.error }}</span>
+          <span class="small muted">Le compte est créé tout de suite. La personne choisit son mot de passe avec le lien d'activation (envoyé par e-mail si vous en indiquez un).</span>
+          <div class="row" style="gap: 8px">
+            <button type="button" class="btn btn-sm btn-primary" :disabled="personForm.busy" @click="createPerson"><span v-if="personForm.busy" class="spinner" aria-hidden="true" />Créer et ajouter</button>
+            <button type="button" class="btn btn-sm" @click="personForm.open = false">Annuler</button>
+          </div>
+        </div>
+        <button v-else-if="setup" type="button" class="btn-link" style="align-self: flex-start" @click="startPerson">+ Créer une personne</button>
+        <div v-for="cr in created" :key="cr.link" class="alert alert-info small" style="padding: 8px 12px">
+          Compte de <strong>{{ cr.name }}</strong> créé{{ cr.emailed ? ', lien envoyé par e-mail' : '' }}. Lien d'activation à lui transmettre :
+          <button type="button" class="btn-link" style="min-height: 0" @click="copyLink(cr.link)">Copier le lien</button>
         </div>
       </fieldset>
       <fieldset class="box">
@@ -343,7 +443,28 @@ const fmtDate = (d: string | null) => (d ? new Date(d).toLocaleDateString('fr-FR
           </select>
           <button type="button" class="btn-link danger" @click="teamForm.assignments.splice(i, 1)">Retirer</button>
         </div>
-        <button type="button" class="btn btn-sm" style="align-self: flex-start" @click="addAssignment">Ajouter une zone</button>
+        <div v-if="placeForm.open" class="inl">
+          <div class="row" style="gap: 8px; flex-wrap: wrap; align-items: flex-end">
+            <label v-if="campaign.garages.length > 1" class="lbl" style="flex: 1; min-width: 150px">
+              Garage
+              <select v-model="placeForm.garage_id" class="f f-sm">
+                <option v-for="g in campaign.garages" :key="g.id" :value="g.id">{{ g.name }}</option>
+              </select>
+            </label>
+            <label class="lbl" style="flex: 1; min-width: 170px">Nom du lieu<input v-model="placeForm.name" class="f f-sm" maxlength="60" placeholder="Parking du haut" @keydown.enter.prevent="createPlace" /></label>
+            <label class="lbl" style="flex: 2; min-width: 200px">Zones <span class="muted" style="font-weight: 400">(facultatif, séparées par des virgules)</span><input v-model="placeForm.zones" class="f f-sm" placeholder="Rangée A, Rangée B" @keydown.enter.prevent="createPlace" /></label>
+          </div>
+          <span v-if="placeForm.error" class="err">{{ placeForm.error }}</span>
+          <span class="small muted">Pour réserver une zone à un type de véhicule, voyez ensuite Gestion de parc, Lieux et zones.</span>
+          <div class="row" style="gap: 8px">
+            <button type="button" class="btn btn-sm btn-primary" :disabled="placeForm.busy" @click="createPlace"><span v-if="placeForm.busy" class="spinner" aria-hidden="true" />Créer et ajouter</button>
+            <button type="button" class="btn btn-sm" @click="placeForm.open = false">Annuler</button>
+          </div>
+        </div>
+        <div class="row" style="gap: 12px">
+          <button type="button" class="btn btn-sm" @click="addAssignment">Ajouter une zone</button>
+          <button v-if="!placeForm.open && setup" type="button" class="btn-link" @click="startPlace">+ Créer un lieu</button>
+        </div>
         <span class="small muted">Les membres doivent avoir accès au garage de chaque zone (page Groupe, accès aux autres garages).</span>
       </fieldset>
     </div>
@@ -418,6 +539,14 @@ const fmtDate = (d: string | null) => (d ? new Date(d).toLocaleDateString('fr-FR
   font-weight: 600;
   font-size: 13px;
   padding: 0 4px;
+}
+.inl {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 8px;
+  background: #f7f7f7;
 }
 .people {
   display: grid;

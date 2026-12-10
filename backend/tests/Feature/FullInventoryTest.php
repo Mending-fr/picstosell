@@ -348,4 +348,42 @@ class FullInventoryTest extends TestCase
 
         return mb_convert_encoding(implode("\r\n", $lines)."\r\n", 'Windows-1252', 'UTF-8');
     }
+
+    public function test_creer_une_personne_et_un_lieu_pendant_la_preparation(): void
+    {
+        $this->setUpGroup();
+        Sanctum::actingAs($this->groupAdmin);
+        $this->patchJson('/api/v1/group', ['inventory_full' => true, 'vehicle_types' => ['VN', 'VO']], $this->h($this->ifs))->assertOk();
+        Sanctum::actingAs($this->manager);
+        $c = $this->postJson('/api/v1/campaigns', ['name' => 'Préparation'], $this->h($this->ifs))->assertCreated()->json('id');
+
+        // Un compteur pas encore inscrit : compte créé tout de suite, sans adresse, avec un lien d'activation.
+        $this->postJson("/api/v1/campaigns/{$c}/people", ['name' => 'Gaston', 'role' => 'manager', 'garage_id' => $this->ifs->id], $this->h($this->ifs))->assertStatus(422); // pas de gérant
+        $this->postJson("/api/v1/campaigns/{$c}/people", ['name' => 'Gaston', 'role' => 'counter', 'garage_id' => $this->stlo->id], $this->h($this->ifs))->assertStatus(422); // garage hors inventaire
+        $r = $this->postJson("/api/v1/campaigns/{$c}/people", ['name' => 'Gaston', 'role' => 'counter', 'garage_id' => $this->ifs->id], $this->h($this->ifs))->assertCreated();
+        $gid = $r->json('person.id');
+        $link = $r->json('invitation.link');
+        $this->assertNotEmpty($link);
+        $person = collect($this->getJson("/api/v1/campaigns/{$c}/setup", $this->h($this->ifs))->json('people'))->firstWhere('id', $gid);
+        $this->assertTrue($person['pending']);
+
+        // Un nouveau lieu avec une zone réservée aux VN, utilisable aussitôt dans une équipe.
+        $this->postJson("/api/v1/campaigns/{$c}/locations", ['garage_id' => $this->ifs->id, 'name' => ''], $this->h($this->ifs))->assertStatus(422);
+        $loc = $this->postJson("/api/v1/campaigns/{$c}/locations", ['garage_id' => $this->ifs->id, 'name' => 'Parking du haut', 'zones' => [['name' => 'Rangée A', 'vehicle_types' => ['VN']], ['name' => 'Rangée B']]], $this->h($this->ifs))
+            ->assertCreated()->assertJsonCount(2, 'zones');
+        $this->postJson("/api/v1/campaigns/{$c}/locations", ['garage_id' => $this->ifs->id, 'name' => 'Parking du haut'], $this->h($this->ifs))->assertStatus(422); // doublon
+        $zoneA = $loc->json('zones.0.id');
+        $this->postJson("/api/v1/campaigns/{$c}/teams", ['name' => 'Équipe 1', 'member_ids' => [$gid], 'assignments' => [['garage_id' => $this->ifs->id, 'zone_id' => $zoneA]]], $this->h($this->ifs))->assertCreated();
+
+        // Gaston active son compte avec le lien : même compte, il se connecte et voit sa zone.
+        $token = basename($link);
+        auth()->forgetGuards();
+        $this->postJson("/api/v1/invitations/{$token}/accept", ['name' => 'Gaston Lefèvre', 'email' => 'gaston@ifs.fr', 'password' => 'motdepasse1'])->assertCreated()->assertJsonPath('user.id', $gid);
+        $this->assertSame(1, User::where('email', 'gaston@ifs.fr')->count());
+        $this->postJson('/api/v1/auth/login', ['email' => 'gaston@ifs.fr', 'password' => 'motdepasse1'])->assertOk();
+        $this->postJson("/api/v1/invitations/{$token}/accept", ['name' => 'X', 'email' => 'x@x.fr', 'password' => 'motdepasse1'])->assertStatus(410);
+        Sanctum::actingAs(User::find($gid));
+        $this->postJson("/api/v1/campaigns/{$c}/start", [], $this->h($this->ifs))->assertForbidden(); // un compteur n'ouvre pas le comptage
+        $this->assertTrue(ActivityLog::where('action', 'user.created')->exists());
+    }
 }

@@ -41,6 +41,7 @@ class Activity
         'campaign.exported' => 'Export téléchargé',
         'settings.group_updated' => 'Paramètres du groupe modifiés',
         'settings.garage_updated' => 'Paramètres du garage modifiés',
+        'user.created' => 'Compte créé',
         'user.permissions_updated' => 'Droits modifiés',
         'user.role_updated' => 'Rôle modifié',
         'user.access_updated' => 'Accès aux garages modifiés',

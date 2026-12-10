@@ -22,7 +22,7 @@ class Invitation extends Model
         'photographer' => 'Photographe',
     ];
 
-    protected $fillable = ['token', 'email', 'name', 'role', 'garage_id', 'group_id', 'invited_by', 'emailed_at', 'expires_at', 'accepted_at'];
+    protected $fillable = ['token', 'email', 'name', 'role', 'garage_id', 'group_id', 'user_id', 'invited_by', 'emailed_at', 'expires_at', 'accepted_at'];
 
     protected function casts(): array
     {
@@ -36,6 +36,12 @@ class Invitation extends Model
     public function garage(): BelongsTo
     {
         return $this->belongsTo(Garage::class);
+    }
+
+    /** Compte déjà créé par un responsable : l'invitation sert alors à l'activer (choix du mot de passe). */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
     }
 
     public function inviter(): BelongsTo
@@ -74,6 +80,7 @@ class Invitation extends Model
             'garage_id' => $this->garage_id,
             'garage_name' => $this->garage?->name,
             'group_id' => $this->group_id,
+            'user_id' => $this->user_id,
             'invited_by' => $this->inviter?->name,
             'link' => $this->url(),
             'emailed_at' => $this->emailed_at?->toIso8601String(),

@@ -239,10 +239,12 @@ class CampaignController extends Controller
             ->orWhereHas('extraGarages', fn ($e) => $e->whereIn('garages.id', $ids))
             ->orWhere(fn ($g) => $g->where('role', 'group_admin')->whereIn('group_id', $groupIds)))
             ->orderBy('name')->get();
-        $people = $candidates->map(function (User $u) use ($garages) {
+        // Comptes créés pendant une préparation et pas encore activés.
+        $pending = \App\Models\Invitation::pending()->whereIn('user_id', $candidates->pluck('id'))->pluck('user_id');
+        $people = $candidates->map(function (User $u) use ($garages, $pending) {
             $where = $garages->filter(fn ($g) => $u->canAccessGarage($g) && Permissions::has($u, $g, 'inventory.full.count'))->pluck('id')->values();
 
-            return ['id' => $u->id, 'name' => $u->name, 'role_label' => User::ROLE_LABELS[$u->role] ?? $u->role, 'garage_ids' => $where];
+            return ['id' => $u->id, 'name' => $u->name, 'role_label' => User::ROLE_LABELS[$u->role] ?? $u->role, 'garage_ids' => $where, 'pending' => $pending->contains($u->id)];
         })->filter(fn ($p) => $p['garage_ids']->isNotEmpty())->values();
 
         return [
@@ -250,6 +252,63 @@ class CampaignController extends Controller
             'locations' => $garages->mapWithKeys(fn ($g) => [$g->id => InventoryLocation::visibleFrom($g)->with('zones')->orderBy('position')->get()->map->toApi()->values()]),
             'garages' => $garages->map(fn ($g) => ['id' => $g->id, 'name' => $g->name])->values(),
         ];
+    }
+
+    /**
+     * Crée une personne pendant la préparation : le compte existe tout de suite (on peut le mettre dans une équipe)
+     * et un lien d'activation lui permet de choisir son mot de passe. Rôles limités au comptage et à la validation.
+     */
+    public function storePerson(Request $request, int $id)
+    {
+        $c = $this->find($id);
+        abort_if($c->isLocked(), 422, 'Cet inventaire est validé.');
+        $data = $request->validate([
+            'name' => 'required|string|max:120',
+            'email' => 'nullable|email|max:160',
+            'role' => ['required', Rule::in(['counter', 'declarant'])],
+            'garage_id' => ['required', 'integer', Rule::in($c->garageIds())],
+        ], ['name.required' => 'Indiquez le prénom et le nom.', 'garage_id.in' => "Choisissez un garage de l'inventaire."]);
+        $garage = Garage::findOrFail($data['garage_id']);
+        abort_unless($request->user()->canAccessGarage($garage), 403, "Vous n'avez pas accès à ce garage.");
+
+        [$user, $inv] = app(\App\Services\Team\InvitationService::class)->createAccount($data, $request->user());
+        Activity::log('user.created', $user, ['name' => $user->name, 'role' => $user->role, 'garage' => $garage->name, 'campaign' => $c->name]);
+
+        return response()->json([
+            'person' => ['id' => $user->id, 'name' => $user->name, 'role_label' => User::ROLE_LABELS[$user->role] ?? $user->role, 'garage_ids' => [$garage->id], 'pending' => true],
+            'invitation' => $inv->toApi(),
+        ], 201);
+    }
+
+    /** Crée un lieu (et ses zones) d'un garage de l'inventaire, sans passer par les réglages. */
+    public function storeLocation(Request $request, int $id)
+    {
+        $c = $this->find($id);
+        abort_if($c->isLocked(), 422, 'Cet inventaire est validé.');
+        $request->merge(['name' => trim((string) $request->input('name'))]);
+        $data = $request->validate([
+            'garage_id' => ['required', 'integer', Rule::in($c->garageIds())],
+            'name' => ['required', 'string', 'max:60', Rule::unique('inventory_locations', 'name')->where('garage_id', $request->input('garage_id'))],
+            'zones' => 'sometimes|array|max:30',
+            'zones.*.name' => 'required|string|max:60|distinct',
+            'zones.*.vehicle_types' => 'sometimes|nullable|array',
+            'zones.*.vehicle_types.*' => [Rule::in(Settings::TYPES)],
+        ], ['name.required' => 'Donnez un nom au lieu.', 'name.unique' => 'Ce garage a déjà un lieu de ce nom.', 'zones.*.name.distinct' => 'Deux zones portent le même nom.']);
+        $garage = Garage::findOrFail($data['garage_id']);
+        abort_unless($request->user()->canAccessGarage($garage), 403, "Vous n'avez pas accès à ce garage.");
+
+        $loc = DB::transaction(function () use ($data, $garage) {
+            $loc = InventoryLocation::create(['garage_id' => $garage->id, 'name' => $data['name'], 'position' => (int) InventoryLocation::where('garage_id', $garage->id)->max('position') + 1]);
+            foreach (array_values($data['zones'] ?? []) as $i => $z) {
+                $types = $z['vehicle_types'] ?? null;
+                $loc->zones()->create(['name' => trim($z['name']), 'vehicle_types' => $types ? array_values(array_intersect(Settings::TYPES, $types)) : null, 'position' => $i + 1]);
+            }
+
+            return $loc;
+        });
+        Activity::log('location.created', $loc, ['name' => $loc->name, 'scope' => 'garage', 'garage' => $garage->name, 'campaign' => $c->name]);
+
+        return response()->json($loc->load('zones')->toApi() + ['garage_id' => $garage->id], 201);
     }
 
     public function storeTeam(Request $request, int $id)

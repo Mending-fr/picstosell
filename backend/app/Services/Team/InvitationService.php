@@ -45,6 +45,49 @@ class InvitationService
         return $inv->load('garage', 'inviter');
     }
 
+    /**
+     * Crée le compte tout de suite (il peut être mis dans une équipe) et un lien pour l'activer.
+     * Le mot de passe est inutilisable tant que la personne n'a pas activé son compte.
+     *
+     * @param  array{name: string, email?: ?string, role: string, garage_id: int}  $data
+     * @return array{0: User, 1: Invitation}
+     */
+    public function createAccount(array $data, User $by): array
+    {
+        $email = isset($data['email']) && trim((string) $data['email']) !== '' ? mb_strtolower(trim($data['email'])) : null;
+        if ($email && User::where('email', $email)->exists()) {
+            throw ValidationException::withMessages(['email' => 'Un compte existe déjà avec cette adresse.']);
+        }
+        if ($email) {
+            Invitation::pending()->where('email', $email)->delete();
+        }
+
+        [$user, $inv] = DB::transaction(function () use ($data, $email, $by) {
+            $user = User::create([
+                'name' => trim($data['name']),
+                'email' => $email,
+                'password' => Str::random(64),
+                'role' => $data['role'],
+                'garage_id' => $data['garage_id'],
+            ]);
+            $inv = Invitation::create([
+                'token' => Str::random(48),
+                'email' => $email,
+                'name' => $user->name,
+                'role' => $user->role,
+                'garage_id' => $user->garage_id,
+                'user_id' => $user->id,
+                'invited_by' => $by->id,
+                'expires_at' => now()->addDays(Invitation::DAYS),
+            ]);
+
+            return [$user, $inv];
+        });
+        $this->send($inv);
+
+        return [$user, $inv->load('garage', 'inviter')];
+    }
+
     /** Nouveau lien (l'ancien ne marche plus), nouvelle durée, et nouvel e-mail s'il y a une adresse. */
     public function resend(Invitation $inv): Invitation
     {
@@ -96,6 +139,29 @@ class InvitationService
         if ($email === '' || ! filter_var($email, FILTER_VALIDATE_EMAIL)) {
             throw ValidationException::withMessages(['email' => 'Indiquez une adresse e-mail valide.']);
         }
+
+        // Compte déjà créé par un responsable : on l'active (nom, adresse, mot de passe), sans en créer un autre.
+        if ($inv->user_id) {
+            $user = User::find($inv->user_id);
+            abort_if(! $user, 410, "Ce compte a été supprimé. Demandez une nouvelle invitation.");
+            if (User::where('email', $email)->whereKeyNot($user->id)->exists()) {
+                throw ValidationException::withMessages(['email' => 'Un compte existe déjà avec cette adresse. Connectez-vous.']);
+            }
+
+            return DB::transaction(function () use ($inv, $data, $email, $user) {
+                $user->forceFill([
+                    'name' => trim($data['name']),
+                    'email' => $email,
+                    'password' => $data['password'],
+                    'email_verified_at' => $inv->email ? now() : null,
+                    'last_login_at' => now(),
+                ])->save();
+                $inv->update(['accepted_at' => now()]);
+
+                return $user;
+            });
+        }
+
         if (User::where('email', $email)->exists()) {
             throw ValidationException::withMessages(['email' => 'Un compte existe déjà avec cette adresse. Connectez-vous.']);
         }
