@@ -386,4 +386,64 @@ class FullInventoryTest extends TestCase
         $this->postJson("/api/v1/campaigns/{$c}/start", [], $this->h($this->ifs))->assertForbidden(); // un compteur n'ouvre pas le comptage
         $this->assertTrue(ActivityLog::where('action', 'user.created')->exists());
     }
+    public function test_types_de_vehicules_d_un_lieu_repris_par_ses_zones(): void
+    {
+        Storage::fake('local');
+        $this->setUpGroup();
+        Sanctum::actingAs($this->groupAdmin);
+        $this->patchJson('/api/v1/group', ['inventory_full' => true, 'vehicle_types' => ['VN', 'VO', 'VD']], $this->h($this->ifs))->assertOk();
+        Sanctum::actingAs($this->manager);
+
+        // Un parc réservé aux VO : ses zones sans type reprennent VO, une zone VN est refusée.
+        $parc = $this->postJson('/api/v1/inventory-locations', ['name' => 'Parc VO', 'vehicle_types' => ['VO']], $this->h($this->ifs))
+            ->assertCreated()->assertJsonPath('vehicle_types', ['VO'])->json('id');
+        $this->postJson("/api/v1/inventory-locations/{$parc}/zones", ['name' => 'Rangée 1'], $this->h($this->ifs))
+            ->assertCreated()->assertJsonPath('vehicle_types', [])->assertJsonPath('effective_types', ['VO']);
+        $this->postJson("/api/v1/inventory-locations/{$parc}/zones", ['name' => 'Rangée VN', 'vehicle_types' => ['VN']], $this->h($this->ifs))->assertStatus(422);
+
+        // Un lieu VN + VO avec une zone VN : si le lieu passe à VO seul, la zone reprend les types du lieu.
+        $mixte = $this->postJson('/api/v1/inventory-locations', ['name' => 'Cour', 'vehicle_types' => ['VO', 'VN']], $this->h($this->ifs))
+            ->assertCreated()->assertJsonPath('vehicle_types', ['VN', 'VO'])->json('id');
+        $z = $this->postJson("/api/v1/inventory-locations/{$mixte}/zones", ['name' => 'Fond', 'vehicle_types' => ['VN']], $this->h($this->ifs))->assertCreated()->json('id');
+        $this->patchJson("/api/v1/inventory-locations/{$mixte}", ['name' => 'Cour', 'vehicle_types' => ['VO']], $this->h($this->ifs))
+            ->assertOk()->assertJsonPath('zones.0.vehicle_types', [])->assertJsonPath('zones.0.effective_types', ['VO']);
+        $this->assertNull(\App\Models\InventoryZone::find($z)->vehicle_types);
+
+        // Création d'un lieu depuis l'inventaire : mêmes règles.
+        $c = $this->postJson('/api/v1/campaigns', ['name' => 'Inventaire VO', 'garage_ids' => [$this->ifs->id]], $this->h($this->ifs))->assertCreated()->json('id');
+        $this->postJson("/api/v1/campaigns/{$c}/locations", ['garage_id' => $this->ifs->id, 'name' => 'Atelier', 'vehicle_types' => ['VD'], 'zones' => [['name' => 'Pont', 'vehicle_types' => ['VN']]]], $this->h($this->ifs))->assertStatus(422);
+        $this->postJson("/api/v1/campaigns/{$c}/locations", ['garage_id' => $this->ifs->id, 'name' => 'Atelier', 'vehicle_types' => ['VD'], 'zones' => [['name' => 'Pont']]], $this->h($this->ifs))
+            ->assertCreated()->assertJsonPath('vehicle_types', ['VD'])->assertJsonPath('zones.0.effective_types', ['VD']);
+
+        // Comptage du parc entier : seul le VO est attendu, le VN lu sur le parc VO est mal rangé.
+        $csv = $this->erisCsv([
+            ['WAUZZZGY0RA000011', '', 'AUDI', 'A3', 'NOIR', 'IFS PARC', 'D011', 'VO'],
+            ['WAUZZZGY0RA000012', '', 'AUDI', 'Q3', 'BLANC', 'IFS PARC', 'D012', 'VN'],
+        ]);
+        $imp = $this->post("/api/v1/campaigns/{$c}/imports", ['file' => UploadedFile::fake()->createWithContent('Stock.csv', $csv)], $this->h($this->ifs))->assertCreated()->json('id');
+        $this->postJson("/api/v1/campaigns/{$c}/imports/{$imp}/apply", ['mappings' => [['label' => 'IFS PARC', 'garage_id' => $this->ifs->id, 'location_id' => $parc]]], $this->h($this->ifs))->assertOk();
+        $team = $this->postJson("/api/v1/campaigns/{$c}/teams", ['name' => 'Parc', 'member_ids' => [$this->counterA->id], 'assignments' => [['garage_id' => $this->ifs->id, 'location_id' => $parc]]], $this->h($this->ifs))
+            ->assertCreated();
+        $this->assertSame(['VO'], $team->json('assignments.0.vehicle_types'));
+        $this->postJson("/api/v1/campaigns/{$c}/start", [], $this->h($this->ifs))->assertOk();
+
+        Sanctum::actingAs($this->counterA);
+        $tour = $this->postJson('/api/v1/inventories', ['campaign_id' => $c, 'location_id' => $parc], $this->h($this->ifs))->assertCreated();
+        $this->assertSame(1, $tour->json('missing')); // seul le VO est attendu sur le parc VO
+        $tid = $tour->json('id');
+        $this->postJson("/api/v1/inventories/{$tid}/reads", ['plates' => [
+            ['vin' => 'WAUZZZGY0RA000011', 'at' => '2026-12-31T08:00:00Z'],
+            ['vin' => 'WAUZZZGY0RA000012', 'at' => '2026-12-31T08:01:00Z'],
+        ]], $this->h($this->ifs))->assertOk();
+        $wrong = collect($this->getJson("/api/v1/inventories/{$tid}", $this->h($this->ifs))->json('found_list'))->firstWhere('wrong_zone', true);
+        $this->assertNotNull($wrong);
+
+        Sanctum::actingAs($this->manager);
+        $this->postJson("/api/v1/campaigns/{$c}/close", [], $this->h($this->ifs))->assertOk();
+        $an = collect($this->getJson("/api/v1/campaigns/{$c}/anomalies", $this->h($this->ifs))->json('data'));
+        $w = $an->firstWhere('kind', 'wrong_zone');
+        $this->assertNotNull($w, json_encode($an));
+        $this->assertSame('WAUZZZGY0RA000012', $w['vehicle']['vin']);
+        $this->assertSame(['VO'], $w['details']['zone_types']);
+    }
 }

@@ -2,9 +2,10 @@
 // Préparation d'un inventaire complet : stock attendu (import du fichier du DMS) et équipes avec leurs zones.
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ApiError, del, get, post, put, errorMessage } from '../../api'
-import { toast } from '../../session'
+import { session, toast } from '../../session'
 import AppModal from '../AppModal.vue'
 import ExpectedList from './ExpectedList.vue'
+import PeoplePicker, { type Person } from './PeoplePicker.vue'
 import type { Campaign, CampaignTeam, ImportPreview, InventoryLocation, VehicleType } from '../../types'
 
 const props = defineProps<{ campaign: Campaign; canManage: boolean }>()
@@ -12,7 +13,6 @@ const emit = defineEmits<{ changed: [] }>()
 
 const draft = computed(() => props.campaign.status === 'draft')
 const locked = computed(() => props.campaign.status === 'validated')
-const garageName = (id: number) => props.campaign.garages.find((g) => g.id === id)?.name ?? `Garage ${id}`
 
 // ---------- stock attendu ----------
 const byGarage = computed(() =>
@@ -97,7 +97,7 @@ async function cancelPreview() {
 
 // ---------- équipes ----------
 interface Setup {
-  people: { id: number; name: string; role_label: string; garage_ids: number[]; pending?: boolean }[]
+  people: Person[]
   locations: Record<number, InventoryLocation[]>
   garages: { id: number; name: string }[]
 }
@@ -127,55 +127,21 @@ function openTeam(t: CampaignTeam | 'new') {
     teamForm.assignments = t.assignments.map((a) => ({ garage_id: a.garage_id, location_id: a.zone_id ? null : a.location_id, zone_id: a.zone_id }))
   }
   if (!setup.value) loadSetup()
-  personForm.open = false
   placeForm.open = false
-  created.value = []
 }
-
-// ---------- créer une personne sans quitter la fenêtre : compte immédiat, lien d'activation ----------
-const personForm = reactive({ open: false, name: '', role: 'counter' as 'counter' | 'declarant', garage_id: 0, email: '', error: '', busy: false })
-/** Comptes créés dans cette fenêtre, avec leur lien d'activation à transmettre. */
-const created = ref<{ name: string; link: string; emailed: boolean }[]>([])
-function startPerson() {
-  Object.assign(personForm, { open: true, name: '', role: 'counter', garage_id: props.campaign.garages[0]?.id ?? 0, email: '', error: '' })
-}
-async function createPerson() {
-  personForm.error = ''
-  if (!personForm.name.trim()) {
-    personForm.error = 'Indiquez le prénom et le nom.'
-    return
-  }
-  personForm.busy = true
-  try {
-    const r = await post<{ person: Setup['people'][number]; invitation: { link: string; email: string | null } }>(`/campaigns/${props.campaign.id}/people`, {
-      name: personForm.name.trim(),
-      role: personForm.role,
-      garage_id: personForm.garage_id,
-      email: personForm.email.trim() || null,
-    })
-    if (setup.value) setup.value.people = [...setup.value.people, r.person].sort((a, b) => a.name.localeCompare(b.name))
-    if (!teamForm.member_ids.includes(r.person.id)) teamForm.member_ids.push(r.person.id)
-    created.value.push({ name: r.person.name, link: r.invitation.link, emailed: !!r.invitation.email })
-    personForm.open = false
-  } catch (e) {
-    personForm.error = e instanceof ApiError && e.status === 422 && Object.keys(e.errors).length ? Object.values(e.errors)[0][0] : errorMessage(e)
-  } finally {
-    personForm.busy = false
-  }
-}
-async function copyLink(link: string) {
-  try {
-    await navigator.clipboard.writeText(link)
-    toast('Lien copié.')
-  } catch {
-    window.prompt('Copiez le lien :', link)
-  }
+/** Personne créée depuis une fenêtre : elle rejoint la liste proposée. */
+function personCreated(p: Person) {
+  if (setup.value) setup.value.people = [...setup.value.people, p].sort((a, b) => a.name.localeCompare(b.name))
 }
 
 // ---------- créer un lieu sans quitter la fenêtre : ajouté aussitôt aux zones de l'équipe ----------
-const placeForm = reactive({ open: false, garage_id: 0, name: '', zones: '', error: '', busy: false })
+const placeForm = reactive({ open: false, garage_id: 0, name: '', zones: '', types: [] as VehicleType[], error: '', busy: false })
+const allTypes = computed<VehicleType[]>(() => {
+  const t = (session.context?.types ?? []).map((x) => x.key)
+  return t.length ? t : ['VN', 'VO', 'VR', 'VD']
+})
 function startPlace() {
-  Object.assign(placeForm, { open: true, garage_id: props.campaign.garages[0]?.id ?? 0, name: '', zones: '', error: '' })
+  Object.assign(placeForm, { open: true, garage_id: props.campaign.garages[0]?.id ?? 0, name: '', zones: '', types: [], error: '' })
 }
 async function createPlace() {
   placeForm.error = ''
@@ -186,7 +152,7 @@ async function createPlace() {
   placeForm.busy = true
   try {
     const zones = placeForm.zones.split(',').map((z) => z.trim()).filter(Boolean).map((name) => ({ name }))
-    const loc = await post<InventoryLocation>(`/campaigns/${props.campaign.id}/locations`, { garage_id: placeForm.garage_id, name: placeForm.name.trim(), zones })
+    const loc = await post<InventoryLocation>(`/campaigns/${props.campaign.id}/locations`, { garage_id: placeForm.garage_id, name: placeForm.name.trim(), vehicle_types: placeForm.types, zones })
     if (setup.value) setup.value.locations = { ...setup.value.locations, [placeForm.garage_id]: [...(setup.value.locations[placeForm.garage_id] ?? []), loc] }
     teamForm.assignments.push({ garage_id: placeForm.garage_id, location_id: loc.id, zone_id: null })
     toast(`${loc.name} est créé et ajouté aux zones de l'équipe.`)
@@ -201,8 +167,11 @@ async function createPlace() {
 function placeOptions(garageId: number) {
   const out: { value: string; label: string }[] = [{ value: '', label: 'Tout le garage' }]
   for (const l of setup.value?.locations[garageId] ?? []) {
-    out.push({ value: `l${l.id}`, label: `${l.name} (lieu entier)` })
-    for (const z of l.zones ?? []) out.push({ value: `z${z.id}`, label: `${l.name} · ${z.name}${z.vehicle_types.length ? ` (${z.vehicle_types.join(', ')})` : ''}` })
+    out.push({ value: `l${l.id}`, label: `${l.name} (lieu entier)${l.vehicle_types?.length ? ` (${l.vehicle_types.join(', ')})` : ''}` })
+    for (const z of l.zones ?? []) {
+      const t = z.effective_types ?? z.vehicle_types
+      out.push({ value: `z${z.id}`, label: `${l.name} · ${z.name}${t.length ? ` (${t.join(', ')})` : ''}` })
+    }
   }
   return out
 }
@@ -241,88 +210,196 @@ async function removeTeam(t: CampaignTeam) {
     toast(errorMessage(e), 'error')
   }
 }
+// ---------- endroits à compter et qui les compte ----------
+type Assignment = { garage_id: number; location_id: number | null; zone_id: number | null }
+interface Spot extends Assignment {
+  key: string
+  garage: string
+  label: string
+  types: VehicleType[]
+  teams: CampaignTeam[]
+}
+/** Chaque endroit à compter : les zones de chaque lieu, le lieu entier s'il n'a pas de zone, le garage s'il n'a pas de lieu. */
+const spots = computed<Spot[]>(() => {
+  if (!setup.value) return []
+  const out: Spot[] = []
+  for (const g of props.campaign.garages) {
+    const covering = (zoneId: number | null, locId: number | null) =>
+      props.campaign.teams.filter((t) =>
+        t.assignments.some(
+          (a) => a.garage_id === g.id && ((zoneId && a.zone_id === zoneId) || (!a.zone_id && locId && a.location_id === locId) || (!a.zone_id && !a.location_id)),
+        ),
+      )
+    const locs = setup.value.locations[g.id] ?? []
+    if (!locs.length) out.push({ key: `g${g.id}`, garage_id: g.id, location_id: null, zone_id: null, garage: g.name, label: 'Tout le garage', types: [], teams: covering(null, null) })
+    for (const l of locs) {
+      if (!l.zones?.length) {
+        out.push({ key: `l${l.id}`, garage_id: g.id, location_id: l.id, zone_id: null, garage: g.name, label: l.name, types: l.vehicle_types ?? [], teams: covering(null, l.id) })
+        continue
+      }
+      for (const z of l.zones)
+        out.push({ key: `z${z.id}`, garage_id: g.id, location_id: null, zone_id: z.id, garage: g.name, label: `${l.name} · ${z.name}`, types: z.effective_types ?? z.vehicle_types, teams: covering(z.id, l.id) })
+    }
+  }
+  return out
+})
+const uncovered = computed(() => spots.value.filter((s) => !s.teams.length).length)
+const onlyUncovered = ref(false)
+const shownSpots = computed(() => (onlyUncovered.value ? spots.value.filter((s) => !s.teams.length) : spots.value))
+const multiGarage = computed(() => props.campaign.garages.length > 1)
+const spotGroups = computed(() =>
+  props.campaign.garages.map((g) => ({ id: g.id, name: g.name, spots: shownSpots.value.filter((s) => s.garage_id === g.id) })).filter((g) => g.spots.length),
+)
+
+// Assigner un endroit : à une équipe existante, ou à une nouvelle équipe (personnes existantes ou nouveau compte).
+const assignSpot = ref<Spot | null>(null)
+const assignForm = reactive({ name: '', member_ids: [] as number[], busy: false })
+function openAssign(sp: Spot) {
+  assignSpot.value = sp
+  assignForm.name = `Équipe ${props.campaign.teams.length + 1}`
+  assignForm.member_ids = []
+  if (!setup.value) loadSetup()
+}
+const toAssignment = (a: Assignment): Assignment => ({ garage_id: a.garage_id, location_id: a.zone_id ? null : a.location_id, zone_id: a.zone_id })
+async function assignToTeam(t: CampaignTeam) {
+  const sp = assignSpot.value
+  if (!sp) return
+  assignForm.busy = true
+  try {
+    await put(`/campaigns/${props.campaign.id}/teams/${t.id}`, {
+      name: t.name,
+      member_ids: t.members.map((m) => m.id),
+      assignments: [...t.assignments.map(toAssignment), toAssignment(sp)],
+    })
+    toast(`${sp.label} est confié à ${t.name}.`)
+    assignSpot.value = null
+    emit('changed')
+  } catch (e) {
+    toast(errorMessage(e), 'error')
+  } finally {
+    assignForm.busy = false
+  }
+}
+async function assignToNewTeam() {
+  const sp = assignSpot.value
+  if (!sp) return
+  if (!assignForm.member_ids.length) return toast('Choisissez au moins une personne.', 'error')
+  assignForm.busy = true
+  try {
+    await post(`/campaigns/${props.campaign.id}/teams`, { name: assignForm.name.trim() || 'Équipe', member_ids: assignForm.member_ids, assignments: [toAssignment(sp)] })
+    toast(`${sp.label} est confié à ${assignForm.name.trim() || 'la nouvelle équipe'}.`)
+    assignSpot.value = null
+    emit('changed')
+  } catch (e) {
+    toast(errorMessage(e), 'error')
+  } finally {
+    assignForm.busy = false
+  }
+}
+const spotOf = (a: { garage: string | null; location: string | null; zone: string | null }) => [multiGarage.value ? a.garage : '', a.location, a.zone].filter(Boolean).join(' · ') || a.garage
+
 const fmtDate = (d: string | null) => (d ? new Date(d).toLocaleDateString('fr-FR') : '–')
 </script>
 
 <template>
-  <div class="col" style="gap: 18px">
+  <div class="col" style="gap: 12px">
     <!-- stock attendu -->
-    <section class="card" aria-labelledby="exp-t">
-      <div class="row between">
-        <h2 id="exp-t">Stock attendu <span class="muted count">{{ campaign.expected_count }}</span></h2>
-        <button v-if="campaign.expected_count" type="button" class="btn-link" @click="listOpen = true">Voir la liste</button>
-      </div>
-      <div class="row" style="gap: 12px; align-items: stretch">
-        <div v-for="g in byGarage" :key="g.id" class="gbox">
-          <strong>{{ g.name }}</strong>
-          <span class="big">{{ g.total }}</span>
-          <span class="small muted">
-            <template v-if="g.rows.length">{{ g.rows.map((r) => `${r.count} ${r.type}`).join(' · ') }}</template>
-            <template v-else>Aucun véhicule attendu</template>
+    <section class="card cp" aria-labelledby="exp-t">
+      <div class="row between head">
+        <div class="row" style="gap: 14px; flex-wrap: wrap; align-items: baseline">
+          <h2 id="exp-t">Stock attendu <span class="muted count">{{ campaign.expected_count }}</span></h2>
+          <span v-for="g in byGarage" :key="g.id" class="small">
+            <strong v-if="multiGarage">{{ g.name }} {{ g.total }}</strong>
+            <span class="muted">{{ multiGarage && g.rows.length ? ' · ' : '' }}{{ g.rows.length ? g.rows.map((r) => `${r.count} ${r.type}`).join(' · ') : multiGarage ? ' · aucun' : '' }}</span>
           </span>
+          <button v-if="campaign.expected_count" type="button" class="btn-link small" @click="listOpen = true">Voir la liste</button>
         </div>
-      </div>
-      <p v-if="draft && !campaign.expected_count" class="small muted" style="margin: 0">
-        Sans fichier, le stock attendu sera celui des véhicules connus des garages (types activés) à l'ouverture du comptage.
-      </p>
-
-      <template v-if="canManage && draft">
-        <div class="row" style="gap: 10px; margin-top: 4px">
+        <div v-if="canManage && draft" class="row" style="gap: 8px">
           <input ref="fileInput" type="file" accept=".csv,.txt,text/csv" hidden @change="upload" />
-          <button type="button" class="btn btn-primary" :disabled="uploading" @click="fileInput?.click()">
-            <span v-if="uploading" class="spinner" aria-hidden="true" />Importer un fichier de stock
+          <select v-model="forcedType" class="f f-sm" style="width: auto" aria-label="Type si le fichier ne le dit pas" title="Type si le fichier ne le dit pas">
+            <option value="">Type : automatique</option>
+            <option v-for="t in ['VN', 'VO', 'VR', 'VD'] as VehicleType[]" :key="t" :value="t">Type : {{ t }}</option>
+          </select>
+          <button type="button" class="btn btn-sm btn-primary" :disabled="uploading" @click="fileInput?.click()">
+            <span v-if="uploading" class="spinner" aria-hidden="true" />Importer un fichier
           </button>
-          <label class="lbl" style="flex-direction: row; align-items: center; gap: 8px">
-            <span class="small muted">Type si le fichier ne le dit pas</span>
-            <select v-model="forcedType" class="f f-sm" style="width: auto">
-              <option value="">Automatique</option>
-              <option v-for="t in ['VN', 'VO', 'VR', 'VD'] as VehicleType[]" :key="t" :value="t">{{ t }}</option>
-            </select>
-          </label>
         </div>
-        <p class="small muted" style="margin: 0">Export « Déversement stock » d'Eris Motors (CSV, un fichier par type : VN, VO, VD…). Les colonnes de prix et de clients sont ignorées.</p>
-      </template>
+      </div>
+      <p v-if="canManage && draft" class="small muted" style="margin: 0">
+        Fichier « Déversement stock » d'Eris Motors (CSV).<template v-if="!campaign.expected_count"> Sans fichier : les véhicules connus des garages à l'ouverture.</template>
+      </p>
+      <details v-if="campaign.imports.length" class="imports">
+        <summary class="small">{{ campaign.imports.length }} fichier(s) importé(s)</summary>
+        <ul>
+          <li v-for="i in campaign.imports" :key="i.id">
+            <span>{{ i.filename }}</span>
+            <span class="small muted">{{ i.type ?? '' }} · {{ i.rows_count }} ligne(s) · stock au {{ fmtDate(i.stock_date) }} · {{ i.user }}</span>
+            <span v-if="i.status === 'applied' && i.applied" class="small">{{ i.applied.created }} créé(s), {{ i.applied.updated }} mis à jour{{ i.applied.skipped ? `, ${i.applied.skipped} ignoré(s)` : '' }}</span>
+            <span v-else-if="i.status === 'cancelled'" class="small muted">Annulé</span>
+            <button v-else-if="i.status === 'preview' && canManage && draft" type="button" class="btn-link" @click="openPreview(i.id)">Reprendre</button>
+          </li>
+        </ul>
+      </details>
+    </section>
 
-      <ul v-if="campaign.imports.length" class="imports">
-        <li v-for="i in campaign.imports" :key="i.id">
-          <span>{{ i.filename }}</span>
-          <span class="small muted">
-            {{ i.type ?? '' }} · {{ i.rows_count }} ligne(s) · stock au {{ fmtDate(i.stock_date) }} · {{ i.user }}
-          </span>
-          <span v-if="i.status === 'applied' && i.applied" class="small">{{ i.applied.created }} créé(s), {{ i.applied.updated }} mis à jour{{ i.applied.skipped ? `, ${i.applied.skipped} ignoré(s)` : '' }}</span>
-          <span v-else-if="i.status === 'cancelled'" class="small muted">Annulé</span>
-          <button v-else-if="i.status === 'preview' && canManage && draft" type="button" class="btn-link" @click="openPreview(i.id)">Reprendre</button>
-        </li>
-      </ul>
+    <!-- qui compte quoi -->
+    <section v-if="canManage" class="card cp" aria-labelledby="sp-t">
+      <div class="row between head">
+        <div class="row" style="gap: 12px; align-items: baseline">
+          <h2 id="sp-t">Zones à compter <span class="muted count">{{ spots.length }}</span></h2>
+          <span v-if="setup && spots.length" class="small" :class="uncovered ? 'warn' : 'ok'">{{ uncovered ? `${uncovered} sans équipe` : 'Toutes ont une équipe' }}</span>
+        </div>
+        <label v-if="uncovered && uncovered < spots.length" class="chk small"><input v-model="onlyUncovered" type="checkbox" /> Seulement sans équipe</label>
+      </div>
+      <p v-if="!setup" class="small muted" style="margin: 0">Chargement…</p>
+      <table v-else class="spots">
+        <tbody v-for="grp in spotGroups" :key="grp.id">
+          <tr v-if="multiGarage" class="grp"><td colspan="3">{{ grp.name }}</td></tr>
+          <tr v-for="sp in grp.spots" :key="sp.key" :class="{ free: !sp.teams.length }">
+            <td class="sp-where">
+              {{ sp.label }}
+              <span v-for="t in sp.types" :key="t" class="vt">{{ t }}</span>
+            </td>
+            <td class="sp-who">
+              <template v-if="sp.teams.length">
+                <span v-for="t in sp.teams" :key="t.id" class="who"><strong>{{ t.name }}</strong> <span class="muted">{{ t.members.map((m) => m.name).join(', ') }}</span></span>
+              </template>
+              <span v-else class="cpill amber">Personne</span>
+            </td>
+            <td class="sp-act">
+              <button v-if="!locked" type="button" class="btn btn-sm" :class="{ 'btn-primary': !sp.teams.length }" @click="openAssign(sp)">{{ sp.teams.length ? 'Ajouter' : 'Assigner' }}</button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <p class="small muted" style="margin: 0">Les lieux et zones se gèrent dans Gestion de parc, Lieux et zones ; un lieu peut aussi être créé depuis une équipe.</p>
     </section>
 
     <!-- équipes -->
-    <section class="card" aria-labelledby="tm-t">
-      <div class="row between">
+    <section class="card cp" aria-labelledby="tm-t">
+      <div class="row between head">
         <h2 id="tm-t">Équipes <span class="muted count">{{ campaign.teams.length }}</span></h2>
-        <button v-if="canManage && !locked" type="button" class="btn" @click="openTeam('new')">Ajouter une équipe</button>
+        <button v-if="canManage && !locked" type="button" class="btn btn-sm" @click="openTeam('new')">Ajouter une équipe</button>
       </div>
       <p v-if="!campaign.teams.length" class="small muted" style="margin: 0">
         Composez les équipes (souvent des binômes) et donnez-leur leurs zones. Chacun voit ses zones dans l'appli le jour du comptage.
       </p>
-      <div class="teams">
-        <div v-for="t in campaign.teams" :key="t.id" class="team">
-          <div class="row between">
-            <strong>{{ t.name }}</strong>
-            <span v-if="canManage && !locked" class="row" style="gap: 10px">
+      <table v-else class="spots">
+        <tbody>
+          <tr v-for="t in campaign.teams" :key="t.id">
+            <td class="tm-name"><strong>{{ t.name }}</strong></td>
+            <td>{{ t.members.map((m) => m.name).join(', ') }}</td>
+            <td class="small muted">
+              <template v-if="t.assignments.length">{{ t.assignments.map(spotOf).join(' ; ') }}</template>
+              <template v-else>Choisit sur place</template>
+            </td>
+            <td v-if="canManage && !locked" class="sp-act">
               <button type="button" class="btn-link" @click="openTeam(t)">Modifier</button>
-              <button type="button" class="btn-link danger" @click="removeTeam(t)">Supprimer</button>
-            </span>
-          </div>
-          <span class="small">{{ t.members.map((m) => m.name).join(', ') }}</span>
-          <ul class="small muted" style="margin: 0; padding-left: 16px">
-            <li v-for="a in t.assignments" :key="a.id">
-              {{ a.garage }}{{ a.location ? ` · ${a.location}` : '' }}{{ a.zone ? ` · ${a.zone}` : '' }}{{ a.vehicle_types.length ? ` (${a.vehicle_types.join(', ')})` : '' }}
-            </li>
-            <li v-if="!t.assignments.length">Pas de zone attribuée : l'équipe choisit sur place.</li>
-          </ul>
-        </div>
-      </div>
+              <button type="button" class="btn-link danger" style="margin-left: 10px" @click="removeTeam(t)">Supprimer</button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
     </section>
   </div>
 
@@ -392,50 +469,7 @@ const fmtDate = (d: string | null) => (d ? new Date(d).toLocaleDateString('fr-FR
       <label class="lbl" style="max-width: 320px">Nom<input v-model="teamForm.name" class="f" maxlength="80" /></label>
       <fieldset class="box">
         <legend>Membres</legend>
-        <p v-if="!setup" class="small muted" style="margin: 0">Chargement…</p>
-        <p v-else-if="!setup.people.length" class="small muted" style="margin: 0">Personne ne peut encore compter dans ces garages : créez une personne ci-dessous, ou donnez le droit « Compter dans un inventaire complet » dans Réglages, Équipe et droits.</p>
-        <div v-if="setup?.people.length" class="people">
-          <label v-for="p in setup?.people ?? []" :key="p.id" class="person" :class="{ on: teamForm.member_ids.includes(p.id) }">
-            <input v-model="teamForm.member_ids" type="checkbox" :value="p.id" />
-            <span class="person-txt">
-              <span class="person-name">
-                {{ p.name }}
-                <span v-if="p.pending" class="cpill amber" title="Compte créé, mot de passe pas encore choisi">à activer</span>
-              </span>
-              <span class="person-meta">{{ p.role_label }} · {{ p.garage_ids.map(garageName).join(', ') }}</span>
-            </span>
-          </label>
-        </div>
-        <div v-if="personForm.open" class="inl">
-          <div class="row" style="gap: 8px; flex-wrap: wrap; align-items: flex-end">
-            <label class="lbl" style="flex: 2; min-width: 180px">Prénom et nom<input v-model="personForm.name" class="f f-sm" maxlength="120" @keydown.enter.prevent="createPerson" /></label>
-            <label class="lbl" style="flex: 1; min-width: 150px">
-              Rôle
-              <select v-model="personForm.role" class="f f-sm">
-                <option value="counter">Compteur</option>
-                <option value="declarant">Responsable atelier / Rent</option>
-              </select>
-            </label>
-            <label v-if="campaign.garages.length > 1" class="lbl" style="flex: 1; min-width: 150px">
-              Garage
-              <select v-model="personForm.garage_id" class="f f-sm">
-                <option v-for="g in campaign.garages" :key="g.id" :value="g.id">{{ g.name }}</option>
-              </select>
-            </label>
-            <label class="lbl" style="flex: 2; min-width: 180px">E-mail <span class="muted" style="font-weight: 400">(facultatif)</span><input v-model="personForm.email" type="email" class="f f-sm" maxlength="160" @keydown.enter.prevent="createPerson" /></label>
-          </div>
-          <span v-if="personForm.error" class="err">{{ personForm.error }}</span>
-          <span class="small muted">Le compte est créé tout de suite. La personne choisit son mot de passe avec le lien d'activation (envoyé par e-mail si vous en indiquez un).</span>
-          <div class="row" style="gap: 8px">
-            <button type="button" class="btn btn-sm btn-primary" :disabled="personForm.busy" @click="createPerson"><span v-if="personForm.busy" class="spinner" aria-hidden="true" />Créer et ajouter</button>
-            <button type="button" class="btn btn-sm" @click="personForm.open = false">Annuler</button>
-          </div>
-        </div>
-        <button v-else-if="setup" type="button" class="btn-link" style="align-self: flex-start" @click="startPerson">+ Créer une personne</button>
-        <div v-for="cr in created" :key="cr.link" class="alert alert-info small" style="padding: 8px 12px">
-          Compte de <strong>{{ cr.name }}</strong> créé{{ cr.emailed ? ', lien envoyé par e-mail' : '' }}. Lien d'activation à lui transmettre :
-          <button type="button" class="btn-link" style="min-height: 0" @click="copyLink(cr.link)">Copier le lien</button>
-        </div>
+        <PeoplePicker v-model="teamForm.member_ids" :people="setup?.people ?? null" :campaign-id="campaign.id" :garages="campaign.garages" @created="personCreated" />
       </fieldset>
       <fieldset class="box">
         <legend>Zones à compter</legend>
@@ -459,8 +493,13 @@ const fmtDate = (d: string | null) => (d ? new Date(d).toLocaleDateString('fr-FR
             <label class="lbl" style="flex: 1; min-width: 170px">Nom du lieu<input v-model="placeForm.name" class="f f-sm" maxlength="60" placeholder="Parking du haut" @keydown.enter.prevent="createPlace" /></label>
             <label class="lbl" style="flex: 2; min-width: 200px">Zones <span class="muted" style="font-weight: 400">(facultatif, séparées par des virgules)</span><input v-model="placeForm.zones" class="f f-sm" placeholder="Rangée A, Rangée B" @keydown.enter.prevent="createPlace" /></label>
           </div>
+          <div class="row" style="gap: 10px; flex-wrap: wrap">
+            <span class="small" style="font-weight: 500">Types acceptés</span>
+            <label v-for="t in allTypes" :key="t" class="chk small"><input v-model="placeForm.types" type="checkbox" :value="t" /> {{ t }}</label>
+            <span class="small muted">{{ placeForm.types.length ? 'seulement (repris par ses zones)' : 'tous les types' }}</span>
+          </div>
           <span v-if="placeForm.error" class="err">{{ placeForm.error }}</span>
-          <span class="small muted">Pour réserver une zone à un type de véhicule, voyez ensuite Gestion de parc, Lieux et zones.</span>
+          <span class="small muted">Pour réserver une zone précise à un type, voyez ensuite Gestion de parc, Lieux et zones.</span>
           <div class="row" style="gap: 8px">
             <button type="button" class="btn btn-sm btn-primary" :disabled="placeForm.busy" @click="createPlace"><span v-if="placeForm.busy" class="spinner" aria-hidden="true" />Créer et ajouter</button>
             <button type="button" class="btn btn-sm" @click="placeForm.open = false">Annuler</button>
@@ -479,6 +518,36 @@ const fmtDate = (d: string | null) => (d ? new Date(d).toLocaleDateString('fr-FR
     </template>
   </AppModal>
 
+  <!-- assigner un endroit -->
+  <AppModal v-if="assignSpot" :title="`Assigner ${assignSpot.label}`" wide @close="assignSpot = null">
+    <div class="col" style="gap: 14px">
+      <p v-if="multiGarage" class="small muted" style="margin: 0">{{ assignSpot.garage }}</p>
+      <fieldset v-if="campaign.teams.length" class="box">
+        <legend>À une équipe existante</legend>
+        <div class="teams-pick">
+          <div v-for="t in campaign.teams.filter((x) => !assignSpot!.teams.some((y) => y.id === x.id))" :key="t.id" class="tpick">
+            <span class="person-txt">
+              <strong>{{ t.name }}</strong>
+              <span class="small muted">{{ t.members.map((m) => m.name).join(', ') }}<template v-if="t.assignments.length"> · {{ t.assignments.length }} zone(s)</template></span>
+            </span>
+            <button type="button" class="btn btn-sm" :disabled="assignForm.busy" @click="assignToTeam(t)">Confier</button>
+          </div>
+        </div>
+      </fieldset>
+      <fieldset class="box">
+        <legend>À une nouvelle équipe</legend>
+        <label class="lbl" style="max-width: 280px">Nom<input v-model="assignForm.name" class="f f-sm" maxlength="80" /></label>
+        <PeoplePicker v-model="assignForm.member_ids" :people="setup?.people ?? null" :campaign-id="campaign.id" :garages="campaign.garages" @created="personCreated" />
+      </fieldset>
+    </div>
+    <template #footer>
+      <button type="button" class="btn" @click="assignSpot = null">Annuler</button>
+      <button type="button" class="btn btn-primary" :disabled="assignForm.busy || !assignForm.member_ids.length" @click="assignToNewTeam">
+        <span v-if="assignForm.busy" class="spinner" aria-hidden="true" />Créer l'équipe ({{ assignForm.member_ids.length }})
+      </button>
+    </template>
+  </AppModal>
+
   <AppModal v-if="listOpen" title="Stock attendu" wide @close="listOpen = false">
     <ExpectedList :campaign="campaign" />
     <template #footer><button type="button" class="btn" @click="listOpen = false">Fermer</button></template>
@@ -489,22 +558,9 @@ const fmtDate = (d: string | null) => (d ? new Date(d).toLocaleDateString('fr-FR
 .count {
   font-weight: 450;
 }
-.gbox {
-  border: 1px solid #e3e3e3;
-  border-radius: 10px;
-  padding: 10px 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 180px;
-}
-.big {
-  font-size: 26px;
-  font-weight: 650;
-}
-.imports {
+.imports ul {
   list-style: none;
-  margin: 0;
+  margin: 6px 0 0;
   padding: 0;
   display: flex;
   flex-direction: column;
@@ -517,19 +573,6 @@ const fmtDate = (d: string | null) => (d ? new Date(d).toLocaleDateString('fr-FR
   flex-wrap: wrap;
   border-top: 1px solid #f0f0f0;
   padding-top: 6px;
-}
-.teams {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 10px;
-}
-.team {
-  border: 1px solid #e3e3e3;
-  border-radius: 10px;
-  padding: 10px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
 }
 .box {
   border: 1px solid #e3e3e3;
@@ -553,62 +596,93 @@ const fmtDate = (d: string | null) => (d ? new Date(d).toLocaleDateString('fr-FR
   border-radius: 8px;
   background: #f7f7f7;
 }
-.people {
+.cp {
+  gap: 8px;
+  padding-top: 14px;
+  padding-bottom: 14px;
+}
+.cp h2 {
+  margin: 0;
+  font-size: 16px;
+}
+.head {
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.warn {
+  color: #8a5300;
+  font-weight: 600;
+}
+.ok {
+  color: #1e7a50;
+}
+.spots {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.spots td {
+  padding: 6px 8px;
+  border-top: 1px solid #f0f0f0;
+  vertical-align: middle;
+}
+.spots td:first-child {
+  padding-left: 0;
+}
+.spots tr.grp td {
+  padding: 10px 0 4px;
+  border-top: 0;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: #616161;
+}
+.spots tr.free td {
+  background: #fffaf0;
+}
+.sp-where {
+  font-weight: 500;
+  white-space: nowrap;
+}
+.sp-where .vt {
+  margin-left: 6px;
+}
+.sp-who {
+  width: 100%;
+}
+.who {
+  display: inline-block;
+  margin-right: 14px;
+}
+.sp-act {
+  text-align: right;
+  white-space: nowrap;
+  padding-right: 0 !important;
+}
+.tm-name {
+  white-space: nowrap;
+}
+.teams-pick {
   display: flex;
   flex-direction: column;
-  max-height: 280px;
-  overflow-y: auto;
   border: 1px solid #e3e3e3;
   border-radius: 8px;
 }
-.person {
+.tpick {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 12px;
-  padding: 8px 12px;
-  cursor: pointer;
+  padding: 7px 12px;
   border-bottom: 1px solid #f0f0f0;
 }
-.person:last-child {
+.tpick:last-child {
   border-bottom: 0;
-}
-.person:hover {
-  background: #fafafa;
-}
-.person.on {
-  background: #f3f6ff;
-}
-.person input {
-  flex: none;
-  width: 16px;
-  height: 16px;
-  margin: 0;
-  accent-color: #303030;
 }
 .person-txt {
   display: flex;
   flex-direction: column;
   min-width: 0;
-}
-.person-name {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 1.3;
-}
-.person-name .cpill {
-  font-size: 11px;
-  padding: 1px 7px;
-  white-space: nowrap;
-}
-.person-meta {
-  font-size: 12px;
-  color: #616161;
-  line-height: 1.3;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 </style>

@@ -164,7 +164,7 @@ async function exp(kind: 'export' | 'pv') {
         <template v-if="c.reserves"><br />{{ c.reserves }}</template>
       </p>
 
-      <nav class="tabs" role="tablist" style="margin: 14px 0">
+      <nav class="tabs" role="tablist" style="margin: 8px 0 12px">
         <button v-for="t in tabs" :key="t.key" type="button" role="tab" :aria-selected="tab === t.key" class="tab" :class="{ on: tab === t.key }" @click="tab = t.key">{{ t.label }}</button>
       </nav>
 

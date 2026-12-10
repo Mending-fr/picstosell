@@ -67,14 +67,14 @@ class Inventory extends Model
     /**
      * Voitures à retrouver pendant ce tour.
      * Inventaire simple : celles du garage, ni vendues ni archivées, des types activés.
-     * Inventaire complet : le stock théorique de la campagne pour ce garage, limité aux types acceptés par la zone.
+     * Inventaire complet : le stock théorique de la campagne pour ce garage, limité aux types acceptés par la zone (ou le lieu).
      */
     public function expectedVehicles()
     {
         if ($this->campaign_id) {
-            $zone = $this->zone;
+            $types = InventoryLocation::typesAt($this->location, $this->zone);
             $ids = InventoryExpected::where('campaign_id', $this->campaign_id)->where('garage_id', $this->garage_id)
-                ->when($zone && $zone->vehicle_types, fn ($q) => $q->whereIn('type', $zone->vehicle_types))
+                ->when($types, fn ($q) => $q->whereIn('type', $types))
                 ->pluck('vehicle_id');
 
             return Vehicle::whereIn('id', $ids)->get();
@@ -172,9 +172,10 @@ class Inventory extends Model
         $missedBefore = $this->missedBeforeIds();
         $latest = Sightings::latest($this->garage_id);
         $elsewhere = $this->elsewhere($latest);
+        $placeTypes = InventoryLocation::typesAt($this->location, $this->zone);
         $where = fn (object $s) => ['location' => $s->location, 'at' => $s->at->toIso8601String(), 'inventory_id' => $s->inventory_id];
         $car = fn (Vehicle $v) => ['id' => $v->id, 'plate' => $v->plate, 'vin' => $v->vin, 'type' => $v->type, 'label' => trim($v->label().' '.($v->version ?? '')), 'status' => $v->status, 'cover_url' => Media::url($v->coverPath()), 'missed_before' => in_array($v->id, $missedBefore, true)];
-        $plate = function (InventoryPlate $p) use ($car, $elsewhere, $where) {
+        $plate = function (InventoryPlate $p) use ($car, $elsewhere, $where, $placeTypes) {
             $at = $p->seen_at ?? $p->updated_at;
             $later = $p->vehicle_id ? $elsewhere->get($p->vehicle_id) : null;
 
@@ -190,7 +191,7 @@ class Inventory extends Model
                 'vehicle' => $p->vehicle ? $car($p->vehicle) : null,
                 // Lu un peu différemment de la plaque enregistrée (0 pour O, un caractère d'écart…).
                 'corrected' => $p->vehicle && $p->kind === 'plate' && $p->vehicle->plate !== $p->plate,
-                'wrong_zone' => $p->vehicle && $this->zone && ! $this->zone->accepts($p->vehicle->type),
+                'wrong_zone' => $p->vehicle && ! InventoryLocation::allows($placeTypes, $p->vehicle->type),
                 'lat' => $p->lat,
                 'lng' => $p->lng,
                 // Revue plus tard dans un autre lieu : la voiture a été déplacée depuis ce tour.

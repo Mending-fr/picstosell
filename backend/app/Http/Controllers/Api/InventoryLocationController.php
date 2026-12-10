@@ -8,12 +8,13 @@ use App\Services\Access\Permissions;
 use App\Services\Access\Settings;
 use App\Support\Activity;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 /**
  * Lieux d'inventaire (parc, atelier, local de stockage…) et leurs zones.
  * Un lieu appartient au garage (droit settings.locations) ou à tout le groupe (droit settings.group).
- * Une zone peut n'accepter que certains types de véhicules.
+ * Un lieu, ou une zone, peut n'accepter que certains types de véhicules ; une zone sans type reprend ceux de son lieu.
  */
 class InventoryLocationController extends Controller
 {
@@ -45,8 +46,19 @@ class InventoryLocationController extends Controller
         $owner = $loc->group_id ? ['group_id' => $loc->group_id] : ['garage_id' => $loc->garage_id];
         $data = $this->validated($request, $owner, $id);
         $before = $loc->name;
-        $loc->update($data);
-        Activity::log('location.updated', $loc, ['from' => $before, 'to' => $loc->name]);
+        DB::transaction(function () use ($loc, $data) {
+            $loc->update($data);
+            // Les zones ne gardent que des types encore acceptés par le lieu ; sans type restant, elles reprennent ceux du lieu.
+            if ($loc->vehicle_types) {
+                foreach ($loc->zones()->whereNotNull('vehicle_types')->get() as $z) {
+                    $keep = array_values(array_intersect($z->vehicle_types ?? [], $loc->vehicle_types));
+                    if ($keep !== array_values($z->vehicle_types ?? [])) {
+                        $z->update(['vehicle_types' => $keep ?: null]);
+                    }
+                }
+            }
+        });
+        Activity::log('location.updated', $loc, ['from' => $before, 'to' => $loc->name, 'vehicle_types' => $loc->vehicle_types ?? []]);
 
         return $loc->load('zones')->toApi();
     }
@@ -64,7 +76,7 @@ class InventoryLocationController extends Controller
     public function storeZone(Request $request, int $id)
     {
         $loc = $this->editable($id);
-        $data = $this->zoneData($request, $loc->id);
+        $data = $this->zoneData($request, $loc);
         $zone = $loc->zones()->create($data + ['position' => (int) $loc->zones()->max('position') + 1]);
         Activity::log('zone.created', $zone, ['location' => $loc->name] + $data);
 
@@ -75,7 +87,7 @@ class InventoryLocationController extends Controller
     {
         $loc = $this->editable($id);
         $zone = $loc->zones()->findOrFail($zoneId);
-        $data = $this->zoneData($request, $loc->id, $zone->id);
+        $data = $this->zoneData($request, $loc, $zone->id);
         $before = $zone->only(array_keys($data));
         $zone->update($data);
         Activity::log('zone.updated', $zone, Activity::diff($before, $data));
@@ -91,6 +103,14 @@ class InventoryLocationController extends Controller
         $zone->delete();
 
         return response()->noContent();
+    }
+
+    /** Une zone ne peut accepter que des types acceptés par son lieu. */
+    public static function checkWithin(?array $zoneTypes, ?array $locationTypes): void
+    {
+        if ($zoneTypes && $locationTypes && array_diff($zoneTypes, $locationTypes)) {
+            abort(422, 'Une zone ne peut accepter que des types de son lieu ('.implode(', ', $locationTypes).').');
+        }
     }
 
     /** Propriétaire d'un nouveau lieu, selon la portée demandée et les droits. */
@@ -122,14 +142,21 @@ class InventoryLocationController extends Controller
         $request->merge(['name' => trim((string) $request->input('name'))]);
         [$col, $val] = [array_key_first($owner), reset($owner)];
 
-        return $request->validate(
-            ['name' => ['required', 'string', 'max:60', Rule::unique('inventory_locations', 'name')->where($col, $val)->ignore($ignore)]],
-            ['name.required' => 'Donnez un nom au lieu.', 'name.unique' => 'Un lieu porte déjà ce nom.'],
-        );
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:60', Rule::unique('inventory_locations', 'name')->where($col, $val)->ignore($ignore)],
+            'vehicle_types' => 'sometimes|nullable|array',
+            'vehicle_types.*' => [Rule::in(Settings::TYPES)],
+        ], ['name.required' => 'Donnez un nom au lieu.', 'name.unique' => 'Un lieu porte déjà ce nom.']);
+        if (array_key_exists('vehicle_types', $data)) {
+            $data['vehicle_types'] = Settings::orderTypes($data['vehicle_types']);
+        }
+
+        return $data;
     }
 
-    private function zoneData(Request $request, int $locationId, ?int $ignore = null): array
+    private function zoneData(Request $request, InventoryLocation $loc, ?int $ignore = null): array
     {
+        $locationId = $loc->id;
         $request->merge(['name' => trim((string) $request->input('name', ''))]);
         $data = $request->validate([
             'name' => ['required', 'string', 'max:60', Rule::unique('inventory_zones', 'name')->where('location_id', $locationId)->ignore($ignore)],
@@ -137,7 +164,8 @@ class InventoryLocationController extends Controller
             'vehicle_types.*' => [Rule::in(Settings::TYPES)],
         ], ['name.required' => 'Donnez un nom à la zone.', 'name.unique' => 'Une zone porte déjà ce nom dans ce lieu.']);
         if (array_key_exists('vehicle_types', $data)) {
-            $data['vehicle_types'] = $data['vehicle_types'] ? array_values(array_intersect(Settings::TYPES, $data['vehicle_types'])) : null;
+            $data['vehicle_types'] = Settings::orderTypes($data['vehicle_types']);
+            self::checkWithin($data['vehicle_types'], $loc->vehicle_types);
         }
 
         return $data;

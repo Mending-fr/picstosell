@@ -8,6 +8,7 @@ use App\Models\InventoryAnomaly;
 use App\Models\InventoryCampaign;
 use App\Models\InventoryExpected;
 use App\Models\InventoryImport;
+use App\Models\InventoryLocation;
 use App\Models\InventoryRead;
 use App\Models\InventoryZone;
 use App\Models\Vehicle;
@@ -177,7 +178,9 @@ class CampaignService
     {
         $expected = $c->expected()->with('vehicle')->get()->keyBy('vehicle_id');
         $last = $this->lastReads($c);
-        $zones = InventoryZone::whereIn('id', $last->pluck('zone_id')->filter()->unique())->get()->keyBy('id');
+        $zones = InventoryZone::with('location')->whereIn('id', $last->pluck('zone_id')->filter()->unique())->get()->keyBy('id');
+        $locations = InventoryLocation::whereIn('id', $last->pluck('location_id')->filter()->unique())->get()->keyBy('id');
+        $typesOf = fn (InventoryRead $r) => InventoryLocation::typesAt($r->location_id ? $locations->get($r->location_id) : null, $r->zone_id ? $zones->get($r->zone_id) : null);
         $found = [];
         $readInfo = fn (InventoryRead $r) => [
             'at' => $r->read_at?->toIso8601String(), 'user' => $r->user?->name, 'team' => $r->inventory?->team?->name,
@@ -190,8 +193,8 @@ class CampaignService
                 $found["v:{$vid}:missing"] = ['kind' => 'missing', 'vehicle_id' => $vid, 'garage_id' => $e->garage_id, 'details' => ['dms_location' => $e->dms_location, 'dms_dossier' => $e->dms_dossier, 'type' => $e->type]];
             } elseif ($r->garage_id !== $e->garage_id) {
                 $found["v:{$vid}:other_site"] = ['kind' => 'other_site', 'vehicle_id' => $vid, 'garage_id' => $e->garage_id, 'details' => ['expected_garage_id' => $e->garage_id, 'last_read' => $readInfo($r)]];
-            } elseif ($r->zone_id && isset($zones[$r->zone_id]) && ! $zones[$r->zone_id]->accepts($e->type)) {
-                $found["v:{$vid}:wrong_zone"] = ['kind' => 'wrong_zone', 'vehicle_id' => $vid, 'garage_id' => $e->garage_id, 'details' => ['type' => $e->type, 'zone_types' => $zones[$r->zone_id]->vehicle_types, 'last_read' => $readInfo($r)]];
+            } elseif (! InventoryLocation::allows($types = $typesOf($r), $e->type)) {
+                $found["v:{$vid}:wrong_zone"] = ['kind' => 'wrong_zone', 'vehicle_id' => $vid, 'garage_id' => $e->garage_id, 'details' => ['type' => $e->type, 'zone_types' => $types, 'last_read' => $readInfo($r)]];
             }
         }
         // Véhicules connus, lus, mais absents du stock théorique.

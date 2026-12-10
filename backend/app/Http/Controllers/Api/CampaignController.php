@@ -289,6 +289,8 @@ class CampaignController extends Controller
         $data = $request->validate([
             'garage_id' => ['required', 'integer', Rule::in($c->garageIds())],
             'name' => ['required', 'string', 'max:60', Rule::unique('inventory_locations', 'name')->where('garage_id', $request->input('garage_id'))],
+            'vehicle_types' => 'sometimes|nullable|array',
+            'vehicle_types.*' => [Rule::in(Settings::TYPES)],
             'zones' => 'sometimes|array|max:30',
             'zones.*.name' => 'required|string|max:60|distinct',
             'zones.*.vehicle_types' => 'sometimes|nullable|array',
@@ -297,11 +299,14 @@ class CampaignController extends Controller
         $garage = Garage::findOrFail($data['garage_id']);
         abort_unless($request->user()->canAccessGarage($garage), 403, "Vous n'avez pas accès à ce garage.");
 
-        $loc = DB::transaction(function () use ($data, $garage) {
-            $loc = InventoryLocation::create(['garage_id' => $garage->id, 'name' => $data['name'], 'position' => (int) InventoryLocation::where('garage_id', $garage->id)->max('position') + 1]);
+        $locTypes = Settings::orderTypes($data['vehicle_types'] ?? null);
+        foreach ($data['zones'] ?? [] as $z) {
+            InventoryLocationController::checkWithin(Settings::orderTypes($z['vehicle_types'] ?? null), $locTypes);
+        }
+        $loc = DB::transaction(function () use ($data, $garage, $locTypes) {
+            $loc = InventoryLocation::create(['garage_id' => $garage->id, 'name' => $data['name'], 'vehicle_types' => $locTypes, 'position' => (int) InventoryLocation::where('garage_id', $garage->id)->max('position') + 1]);
             foreach (array_values($data['zones'] ?? []) as $i => $z) {
-                $types = $z['vehicle_types'] ?? null;
-                $loc->zones()->create(['name' => trim($z['name']), 'vehicle_types' => $types ? array_values(array_intersect(Settings::TYPES, $types)) : null, 'position' => $i + 1]);
+                $loc->zones()->create(['name' => trim($z['name']), 'vehicle_types' => Settings::orderTypes($z['vehicle_types'] ?? null), 'position' => $i + 1]);
             }
 
             return $loc;

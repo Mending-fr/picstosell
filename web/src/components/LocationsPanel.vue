@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Lieux d'inventaire (parc, atelier, local de stockage…) et leurs zones.
 // Un lieu appartient au garage, ou à tout le groupe (droit « paramètres du groupe »).
-// Une zone peut n'accepter que certains types : un VO lu dans une zone VN devient une anomalie « hors zone ».
+// Un lieu, ou une zone, peut n'accepter que certains types : un VO lu dans une zone VN devient une anomalie « hors zone ».
+// Une zone sans type reprend ceux de son lieu ; ses types restent compris dans ceux du lieu.
 import { computed, onMounted, ref } from 'vue'
 import { del, get, patch, post, errorMessage } from '../api'
 import { can, session, toast } from '../session'
@@ -92,6 +93,23 @@ async function toggleZoneType(p: InventoryLocation, z: InventoryZone, t: Vehicle
     toast(errorMessage(e), 'error')
   }
 }
+async function togglePlaceType(p: InventoryLocation, t: VehicleType) {
+  const cur = p.vehicle_types ?? []
+  const next = cur.includes(t) ? cur.filter((x) => x !== t) : [...cur, t]
+  try {
+    Object.assign(p, await patch<InventoryLocation>(`/inventory-locations/${p.id}`, { name: p.name, vehicle_types: next }))
+  } catch (e) {
+    toast(errorMessage(e), 'error')
+  }
+}
+/** Types proposés pour les zones d'un lieu : ceux du lieu s'il en a, sinon tous. */
+function zoneChoices(p: InventoryLocation): VehicleType[] {
+  return p.vehicle_types?.length ? types.value.filter((t) => p.vehicle_types!.includes(t)) : types.value
+}
+function zoneHint(p: InventoryLocation, z: InventoryZone): string {
+  if (z.vehicle_types.length) return 'seulement'
+  return p.vehicle_types?.length ? `comme le lieu (${p.vehicle_types.join(', ')})` : 'tous les types'
+}
 async function removeZone(p: InventoryLocation, z: InventoryZone) {
   if (!window.confirm(`Supprimer la zone « ${z.name} » ?`)) return
   try {
@@ -106,7 +124,7 @@ async function removeZone(p: InventoryLocation, z: InventoryZone) {
 <template>
   <div class="col" style="gap: 14px">
     <p class="muted" style="margin: 0">
-      Les lieux et les zones servent à répartir le comptage entre les équipes. Une zone sans type accepte tous les véhicules ; une zone réservée (par exemple « VN seulement ») signale les véhicules mal rangés.
+      Les lieux et les zones servent à répartir le comptage entre les équipes. Un lieu ou une zone réservé à certains types (par exemple « VO seulement ») signale les véhicules mal rangés. Une zone sans type reprend ceux de son lieu.
     </p>
     <p v-if="error" class="alert alert-error" role="alert">{{ error }} <button type="button" class="btn-link" @click="load">Réessayer</button></p>
     <p v-else-if="!places" class="muted">Chargement…</p>
@@ -119,16 +137,23 @@ async function removeZone(p: InventoryLocation, z: InventoryZone) {
           <button type="button" class="btn-link danger" @click="removePlace(p)">Supprimer</button>
         </span>
       </div>
+      <div class="row ptypes">
+        <span class="small" style="font-weight: 500">Types acceptés</span>
+        <label v-for="t in types" :key="t" class="chk" :title="TYPE_LABEL[t]">
+          <input type="checkbox" :checked="(p.vehicle_types ?? []).includes(t)" :disabled="!editable(p)" @change="togglePlaceType(p, t)" /> {{ t }}
+        </label>
+        <span class="small muted">{{ p.vehicle_types?.length ? 'seulement, repris par les zones sans type' : 'tous les types' }}</span>
+      </div>
       <table v-if="p.zones?.length" class="zones">
         <tbody>
           <tr v-for="z in p.zones" :key="z.id">
             <td style="font-weight: 500">{{ z.name }}</td>
             <td>
               <span class="row" style="gap: 10px">
-                <label v-for="t in types" :key="t" class="chk" :title="TYPE_LABEL[t]">
+                <label v-for="t in zoneChoices(p)" :key="t" class="chk" :title="TYPE_LABEL[t]">
                   <input type="checkbox" :checked="z.vehicle_types.includes(t)" :disabled="!editable(p)" @change="toggleZoneType(p, z, t)" /> {{ t }}
                 </label>
-                <span class="small muted">{{ z.vehicle_types.length ? 'seulement' : 'tous les types' }}</span>
+                <span class="small muted">{{ zoneHint(p, z) }}</span>
               </span>
             </td>
             <td style="text-align: right; white-space: nowrap">
@@ -169,6 +194,10 @@ async function removeZone(p: InventoryLocation, z: InventoryZone) {
   border-radius: 6px;
   padding: 2px 6px;
   margin-left: 6px;
+}
+.ptypes {
+  gap: 10px;
+  flex-wrap: wrap;
 }
 .zones {
   width: 100%;

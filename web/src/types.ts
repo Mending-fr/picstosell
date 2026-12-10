@@ -487,11 +487,16 @@ export interface InventoryZone {
   id: number
   location_id: number
   name: string
+  /** Types propres à la zone ; vide = ceux du lieu. */
   vehicle_types: VehicleType[]
+  /** Types réellement acceptés (ceux de la zone, sinon ceux du lieu) ; vide = tous. */
+  effective_types?: VehicleType[]
 }
 export interface InventoryLocation {
   id: number
   name: string
+  /** Types acceptés par le lieu ; vide = tous. Ses zones sans type les reprennent. */
+  vehicle_types?: VehicleType[]
   scope?: 'garage' | 'group'
   garage_id?: number | null
   group_id?: number | null

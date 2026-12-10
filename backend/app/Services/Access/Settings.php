@@ -80,6 +80,12 @@ class Settings
         return array_values(array_intersect(self::TYPES, $types));
     }
 
+    /** Types d'un lieu ou d'une zone : dans l'ordre standard, null si aucun (tous acceptés). */
+    public static function orderTypes(mixed $types): ?array
+    {
+        return self::cleanTypes($types) ?: null;
+    }
+
     /** Règles de validation pour un jeu de réglages (null = revenir à la valeur héritée). */
     public static function rules(): array
     {

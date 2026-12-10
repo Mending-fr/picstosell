@@ -20,14 +20,20 @@ class InventoryZone extends Model
         return $this->belongsTo(InventoryLocation::class, 'location_id');
     }
 
-    /** La zone accepte-t-elle ce type ? Sans type défini, elle accepte tout. */
+    /** Types acceptés : les siens, sinon ceux de son lieu ; vide = tous. */
+    public function effectiveTypes(): array
+    {
+        return InventoryLocation::typesAt(null, $this);
+    }
+
+    /** La zone accepte-t-elle ce type ? */
     public function accepts(?string $type): bool
     {
-        return ! $this->vehicle_types || ! $type || in_array($type, $this->vehicle_types, true);
+        return InventoryLocation::allows($this->effectiveTypes(), $type);
     }
 
     public function toApi(): array
     {
-        return ['id' => $this->id, 'location_id' => $this->location_id, 'name' => $this->name, 'vehicle_types' => $this->vehicle_types ?? []];
+        return ['id' => $this->id, 'location_id' => $this->location_id, 'name' => $this->name, 'vehicle_types' => $this->vehicle_types ?? [], 'effective_types' => $this->effectiveTypes()];
     }
 }

@@ -39,7 +39,7 @@ class InventoryTeamZone extends Model
             'location' => $loc?->name,
             'zone_id' => $this->zone_id,
             'zone' => $this->zone?->name,
-            'vehicle_types' => $this->zone?->vehicle_types ?? [],
+            'vehicle_types' => InventoryLocation::typesAt($loc, $this->zone),
         ];
     }
 }
