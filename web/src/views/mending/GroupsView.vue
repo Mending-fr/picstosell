@@ -3,7 +3,7 @@
 // L'administrateur du groupe ajuste ensuite garage par garage (page Groupe côté garage).
 import { onMounted, reactive, ref } from 'vue'
 import { ApiError, del, get, patch, post, errorMessage } from '../../api'
-import { session, toast } from '../../session'
+import { refreshGarages, session, toast } from '../../session'
 import { TYPE_LABEL } from '../../team'
 import AppModal from '../../components/AppModal.vue'
 import MoreMenu, { type MenuItem } from '../../components/MoreMenu.vue'
@@ -39,8 +39,39 @@ const saving = ref(false)
 function open(g: Group | 'new') {
   editing.value = g
   errors.value = {}
+  newGarage.open = false
   if (g === 'new') Object.assign(form, { name: '', garage_ids: [], inventory_simple: true, inventory_full: false, vehicle_types: ['VO'] })
   else Object.assign(form, { name: g.name, garage_ids: g.garages.map((x) => x.id), ...g.settings, vehicle_types: [...g.settings.vehicle_types] })
+}
+
+// ---------- créer un garage sans quitter la fenêtre : il est coché d'office ----------
+const newGarage = reactive({ open: false, name: '', city: '', error: '', busy: false })
+function startGarage() {
+  Object.assign(newGarage, { open: true, name: '', city: '', error: '' })
+}
+async function createGarage() {
+  newGarage.error = ''
+  if (!newGarage.name.trim()) {
+    newGarage.error = 'Indiquez le nom du garage.'
+    return
+  }
+  newGarage.busy = true
+  try {
+    const g = await post<{ id: number; name: string }>('/admin/garages', {
+      name: newGarage.name.trim(),
+      city: newGarage.city.trim() || null,
+      status: 'onboarding',
+      vehicle_quota: 40,
+    })
+    await refreshGarages()
+    if (!form.garage_ids.includes(g.id)) form.garage_ids.push(g.id)
+    newGarage.open = false
+    toast(`${g.name} est créé et ajouté au groupe. Enregistrez le groupe pour valider.`)
+  } catch (e) {
+    newGarage.error = e instanceof ApiError && e.status === 422 && Object.keys(e.errors).length ? Object.values(e.errors)[0][0] : errorMessage(e)
+  } finally {
+    newGarage.busy = false
+  }
 }
 
 /** Un garage ne fait partie que d'un groupe : on signale s'il est déjà ailleurs. */
@@ -136,6 +167,18 @@ function menu(g: Group): MenuItem[] {
           {{ g.name }}
           <span v-if="otherGroup(g.id)" class="small muted">(aujourd'hui dans {{ otherGroup(g.id) }})</span>
         </label>
+        <div v-if="newGarage.open" class="newg">
+          <div class="row" style="gap: 8px; flex-wrap: wrap; align-items: flex-start">
+            <input v-model="newGarage.name" class="f" style="flex: 2; min-width: 160px" placeholder="Nom du garage, par exemple Audi Caen" aria-label="Nom du nouveau garage" :aria-invalid="!!newGarage.error" @keydown.enter.prevent="createGarage" />
+            <input v-model="newGarage.city" class="f" style="flex: 1; min-width: 110px" placeholder="Ville" aria-label="Ville du nouveau garage" @keydown.enter.prevent="createGarage" />
+          </div>
+          <span v-if="newGarage.error" class="err">{{ newGarage.error }}</span>
+          <div class="row" style="gap: 8px">
+            <button type="button" class="btn btn-sm btn-primary" :disabled="newGarage.busy" @click="createGarage"><span v-if="newGarage.busy" class="spinner" aria-hidden="true" />Créer et ajouter</button>
+            <button type="button" class="btn btn-sm" @click="newGarage.open = false">Annuler</button>
+          </div>
+        </div>
+        <button v-else type="button" class="btn-link" style="align-self: flex-start" @click="startGarage">+ Créer un garage</button>
       </fieldset>
       <fieldset class="box">
         <legend>Activités ouvertes par défaut</legend>
@@ -164,6 +207,14 @@ function menu(g: Group): MenuItem[] {
   flex-direction: column;
   gap: 8px;
   margin: 0;
+}
+.newg {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 8px;
+  background: #f7f7f7;
 }
 .box legend {
   font-weight: 600;

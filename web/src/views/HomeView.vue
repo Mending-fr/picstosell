@@ -205,6 +205,13 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
         <span class="kbd-inv" aria-hidden="true">N</span>
       </button>
 
+      <RouterLink v-if="canPlan" :to="{ path: '/inventaires', query: { nouveau: '1' } }" class="ac violet">
+        <span class="ac-n" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="5" width="16" height="16" rx="2" /><path d="M8 3v4M16 3v4M4 10h16M9 15l2 2 4-4" /></svg>
+        </span>
+        <span class="ac-txt"><span class="ac-t">Planifier un inventaire</span><span class="ac-x">{{ planHint }}</span></span>
+      </RouterLink>
+
       <template v-if="isManager">
         <RouterLink :to="reviewTo" class="ac amber" aria-keyshortcuts="V">
           <span class="ac-n">{{ c ? c.to_review : '' }}<span v-if="!c" class="skel" style="width: 20px; height: 20px" /></span>
@@ -222,13 +229,6 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
       <RouterLink v-else to="/vehicles?status=to_photograph" class="ac slate">
           <span class="ac-n">{{ c ? c.to_photograph : '' }}<span v-if="!c" class="skel" style="width: 20px; height: 20px" /></span>
           <span class="ac-txt"><span class="ac-t">À photographier</span><span class="ac-x">{{ !c ? 'Chargement…' : c.to_photograph ? carNames('request_photos') : 'Aucune voiture en attente' }}</span></span>
-      </RouterLink>
-
-      <RouterLink v-if="canPlan" :to="{ path: '/inventaires', query: { nouveau: '1' } }" class="ac violet">
-        <span class="ac-n" aria-hidden="true">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="5" width="16" height="16" rx="2" /><path d="M8 3v4M16 3v4M4 10h16M9 15l2 2 4-4" /></svg>
-        </span>
-        <span class="ac-txt"><span class="ac-t">Planifier un inventaire</span><span class="ac-x">{{ planHint }}</span></span>
       </RouterLink>
     </section>
 
