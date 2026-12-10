@@ -394,11 +394,16 @@ const fmtDate = (d: string | null) => (d ? new Date(d).toLocaleDateString('fr-FR
         <legend>Membres</legend>
         <p v-if="!setup" class="small muted" style="margin: 0">Chargement…</p>
         <p v-else-if="!setup.people.length" class="small muted" style="margin: 0">Personne ne peut encore compter dans ces garages : créez une personne ci-dessous, ou donnez le droit « Compter dans un inventaire complet » dans Réglages, Équipe et droits.</p>
-        <div class="people">
-          <label v-for="p in setup?.people ?? []" :key="p.id" class="chk">
+        <div v-if="setup?.people.length" class="people">
+          <label v-for="p in setup?.people ?? []" :key="p.id" class="person" :class="{ on: teamForm.member_ids.includes(p.id) }">
             <input v-model="teamForm.member_ids" type="checkbox" :value="p.id" />
-            {{ p.name }} <span class="small muted">{{ p.role_label }} · {{ p.garage_ids.map(garageName).join(', ') }}</span>
-            <span v-if="p.pending" class="cpill amber" title="Compte créé, mot de passe pas encore choisi">à activer</span>
+            <span class="person-txt">
+              <span class="person-name">
+                {{ p.name }}
+                <span v-if="p.pending" class="cpill amber" title="Compte créé, mot de passe pas encore choisi">à activer</span>
+              </span>
+              <span class="person-meta">{{ p.role_label }} · {{ p.garage_ids.map(garageName).join(', ') }}</span>
+            </span>
           </label>
         </div>
         <div v-if="personForm.open" class="inl">
@@ -549,8 +554,61 @@ const fmtDate = (d: string | null) => (d ? new Date(d).toLocaleDateString('fr-FR
   background: #f7f7f7;
 }
 .people {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 6px 14px;
+  display: flex;
+  flex-direction: column;
+  max-height: 280px;
+  overflow-y: auto;
+  border: 1px solid #e3e3e3;
+  border-radius: 8px;
+}
+.person {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  cursor: pointer;
+  border-bottom: 1px solid #f0f0f0;
+}
+.person:last-child {
+  border-bottom: 0;
+}
+.person:hover {
+  background: #fafafa;
+}
+.person.on {
+  background: #f3f6ff;
+}
+.person input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: #303030;
+}
+.person-txt {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.person-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.person-name .cpill {
+  font-size: 11px;
+  padding: 1px 7px;
+  white-space: nowrap;
+}
+.person-meta {
+  font-size: 12px;
+  color: #616161;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 </style>
