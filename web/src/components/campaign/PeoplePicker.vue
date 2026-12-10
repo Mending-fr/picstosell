@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Choix des membres d'une équipe, avec création d'un compte sur place (compte immédiat, lien d'activation).
-import { reactive, ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import { ApiError, post, errorMessage } from '../../api'
 import { toast } from '../../session'
 
@@ -8,13 +8,51 @@ export interface Person {
   id: number
   name: string
   role_label: string
+  /** Garages de l'inventaire où elle peut compter. */
   garage_ids: number[]
+  /** Garages du groupe où elle pourrait compter si on lui en ouvrait l'accès. */
+  grantable_ids?: number[]
   pending?: boolean
 }
 
-const props = defineProps<{ people: Person[] | null; campaignId: number; garages: { id: number; name: string }[] }>()
+const props = defineProps<{
+  people: Person[] | null
+  campaignId: number
+  garages: { id: number; name: string }[]
+  /** Garages où l'équipe doit compter : une personne sans accès à l'un d'eux est grisée. */
+  needGarages?: number[]
+  /** L'utilisateur peut ouvrir l'accès à un garage (administrateur du groupe). */
+  canGrant?: boolean
+}>()
 const model = defineModel<number[]>({ required: true })
-const emit = defineEmits<{ created: [person: Person] }>()
+const emit = defineEmits<{ created: [person: Person]; updated: [person: Person] }>()
+
+/** Garages requis auxquels la personne n'a pas accès. */
+const missing = (p: Person) => (props.needGarages ?? []).filter((g) => !p.garage_ids.includes(g))
+const grantable = (p: Person) => {
+  const m = missing(p)
+  return !!props.canGrant && m.length > 0 && m.every((g) => (p.grantable_ids ?? []).includes(g))
+}
+/** Les personnes qui ont accès d'abord, les autres en dessous. */
+const sorted = computed(() => [...(props.people ?? [])].sort((a, b) => Number(missing(a).length > 0) - Number(missing(b).length > 0)))
+const granting = ref<number | null>(null)
+async function grant(p: Person) {
+  const m = missing(p)
+  const names = m.map(garageName).join(', ')
+  if (!window.confirm(`Donner à ${p.name} l'accès au garage ${names} ? Cette personne pourra y compter et en voir le stock.`)) return
+  granting.value = p.id
+  try {
+    let updated = p
+    for (const g of m) updated = await post<Person>(`/campaigns/${props.campaignId}/people/${p.id}/garages`, { garage_id: g })
+    emit('updated', updated)
+    if (!model.value.includes(p.id)) model.value = [...model.value, p.id]
+    toast(`${p.name} a maintenant accès à ${names}.`)
+  } catch (e) {
+    toast(errorMessage(e), 'error')
+  } finally {
+    granting.value = null
+  }
+}
 
 const garageName = (id: number) => props.garages.find((g) => g.id === id)?.name ?? `Garage ${id}`
 
@@ -66,15 +104,22 @@ async function copyLink(link: string) {
       Personne ne peut encore compter dans ces garages : créez une personne ci-dessous, ou donnez le droit « Compter dans un inventaire complet » dans Réglages, Équipe et droits.
     </p>
     <div v-if="people?.length" class="people">
-      <label v-for="p in people" :key="p.id" class="person" :class="{ on: model.includes(p.id) }">
-        <input v-model="model" type="checkbox" :value="p.id" />
+      <label v-for="p in sorted" :key="p.id" class="person" :class="{ on: model.includes(p.id), off: missing(p).length }">
+        <input v-model="model" type="checkbox" :value="p.id" :disabled="missing(p).length > 0 && !model.includes(p.id)" />
         <span class="person-txt">
           <span class="person-name">
             {{ p.name }}
             <span v-if="p.pending" class="cpill amber" title="Compte créé, mot de passe pas encore choisi">à activer</span>
           </span>
-          <span class="person-meta">{{ p.role_label }} · {{ p.garage_ids.map(garageName).join(', ') }}</span>
+          <span class="person-meta">
+            {{ p.role_label }} · {{ p.garage_ids.map(garageName).join(', ') }}
+            <span v-if="missing(p).length" class="noacc"> · n'a pas accès à {{ missing(p).map(garageName).join(', ') }}</span>
+          </span>
         </span>
+        <button v-if="grantable(p)" type="button" class="btn btn-sm grant" :disabled="granting === p.id" @click.prevent="grant(p)">
+          <span v-if="granting === p.id" class="spinner" aria-hidden="true" />Donner l'accès
+        </button>
+        <span v-else-if="missing(p).length" class="small muted grant" title="Seul l'administrateur du groupe peut ouvrir l'accès à un garage">Accès à demander à l'administrateur du groupe</span>
       </label>
     </div>
     <div v-if="form.open" class="inl">
@@ -143,6 +188,21 @@ async function copyLink(link: string) {
 }
 .person.on {
   background: #f3f6ff;
+}
+.person.off {
+  cursor: default;
+}
+.person.off .person-name {
+  color: #8a8a8a;
+}
+.noacc {
+  color: #8a5300;
+}
+.grant {
+  margin-left: auto;
+  flex: none;
+  text-align: right;
+  max-width: 200px;
 }
 .person input {
   flex: none;

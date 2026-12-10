@@ -98,6 +98,7 @@ async function cancelPreview() {
 // ---------- équipes ----------
 interface Setup {
   people: Person[]
+  can_grant_access?: boolean
   locations: Record<number, InventoryLocation[]>
   garages: { id: number; name: string }[]
 }
@@ -133,6 +134,11 @@ function openTeam(t: CampaignTeam | 'new') {
 function personCreated(p: Person) {
   if (setup.value) setup.value.people = [...setup.value.people, p].sort((a, b) => a.name.localeCompare(b.name))
 }
+/** Accès ouvert à un garage : la personne est mise à jour dans la liste. */
+function personUpdated(p: Person) {
+  if (setup.value) setup.value.people = setup.value.people.map((x) => (x.id === p.id ? p : x))
+}
+const teamGarages = computed(() => [...new Set(teamForm.assignments.map((a) => a.garage_id))])
 
 // ---------- créer un lieu sans quitter la fenêtre : ajouté aussitôt aux zones de l'équipe ----------
 const placeForm = reactive({ open: false, garage_id: 0, name: '', zones: '', types: [] as VehicleType[], error: '', busy: false })
@@ -261,11 +267,26 @@ function openAssign(sp: Spot) {
   if (!setup.value) loadSetup()
 }
 const toAssignment = (a: Assignment): Assignment => ({ garage_id: a.garage_id, location_id: a.zone_id ? null : a.location_id, zone_id: a.zone_id })
+/** Membres d'une équipe sans accès au garage de l'endroit à assigner. */
+function membersWithoutAccess(t: CampaignTeam): Person[] {
+  const sp = assignSpot.value
+  if (!sp || !setup.value) return []
+  return t.members
+    .map((m) => setup.value!.people.find((p) => p.id === m.id) ?? { id: m.id, name: m.name, role_label: '', garage_ids: [] })
+    .filter((p) => !p.garage_ids.includes(sp.garage_id))
+}
+function teamGrantable(t: CampaignTeam): boolean {
+  const sp = assignSpot.value
+  return !!sp && !!setup.value?.can_grant_access && membersWithoutAccess(t).every((p) => (p.grantable_ids ?? []).includes(sp.garage_id))
+}
 async function assignToTeam(t: CampaignTeam) {
   const sp = assignSpot.value
   if (!sp) return
+  const lacking = membersWithoutAccess(t)
+  if (lacking.length && !window.confirm(`Donner à ${lacking.map((p) => p.name).join(' et ')} l'accès au garage ${sp.garage}, puis leur confier ${sp.label} ?`)) return
   assignForm.busy = true
   try {
+    for (const p of lacking) personUpdated(await post<Person>(`/campaigns/${props.campaign.id}/people/${p.id}/garages`, { garage_id: sp.garage_id }))
     await put(`/campaigns/${props.campaign.id}/teams/${t.id}`, {
       name: t.name,
       member_ids: t.members.map((m) => m.id),
@@ -469,7 +490,7 @@ const fmtDate = (d: string | null) => (d ? new Date(d).toLocaleDateString('fr-FR
       <label class="lbl" style="max-width: 320px">Nom<input v-model="teamForm.name" class="f" maxlength="80" /></label>
       <fieldset class="box">
         <legend>Membres</legend>
-        <PeoplePicker v-model="teamForm.member_ids" :people="setup?.people ?? null" :campaign-id="campaign.id" :garages="campaign.garages" @created="personCreated" />
+        <PeoplePicker v-model="teamForm.member_ids" :people="setup?.people ?? null" :campaign-id="campaign.id" :garages="campaign.garages" :need-garages="teamGarages" :can-grant="setup?.can_grant_access" @created="personCreated" @updated="personUpdated" />
       </fieldset>
       <fieldset class="box">
         <legend>Zones à compter</legend>
@@ -529,15 +550,18 @@ const fmtDate = (d: string | null) => (d ? new Date(d).toLocaleDateString('fr-FR
             <span class="person-txt">
               <strong>{{ t.name }}</strong>
               <span class="small muted">{{ t.members.map((m) => m.name).join(', ') }}<template v-if="t.assignments.length"> · {{ t.assignments.length }} zone(s)</template></span>
+              <span v-if="membersWithoutAccess(t).length" class="small noacc">{{ membersWithoutAccess(t).map((p) => p.name).join(', ') }} n'{{ membersWithoutAccess(t).length > 1 ? 'ont' : 'a' }} pas accès à {{ assignSpot!.garage }}</span>
             </span>
-            <button type="button" class="btn btn-sm" :disabled="assignForm.busy" @click="assignToTeam(t)">Confier</button>
+            <button v-if="!membersWithoutAccess(t).length" type="button" class="btn btn-sm" :disabled="assignForm.busy" @click="assignToTeam(t)">Confier</button>
+            <button v-else-if="teamGrantable(t)" type="button" class="btn btn-sm" :disabled="assignForm.busy" @click="assignToTeam(t)">Donner l'accès et confier</button>
+            <span v-else class="small muted" style="text-align: right; max-width: 200px">Accès à demander à l'administrateur du groupe</span>
           </div>
         </div>
       </fieldset>
       <fieldset class="box">
         <legend>À une nouvelle équipe</legend>
         <label class="lbl" style="max-width: 280px">Nom<input v-model="assignForm.name" class="f f-sm" maxlength="80" /></label>
-        <PeoplePicker v-model="assignForm.member_ids" :people="setup?.people ?? null" :campaign-id="campaign.id" :garages="campaign.garages" @created="personCreated" />
+        <PeoplePicker v-model="assignForm.member_ids" :people="setup?.people ?? null" :campaign-id="campaign.id" :garages="campaign.garages" :need-garages="[assignSpot.garage_id]" :can-grant="setup?.can_grant_access" @created="personCreated" @updated="personUpdated" />
       </fieldset>
     </div>
     <template #footer>
@@ -679,6 +703,9 @@ const fmtDate = (d: string | null) => (d ? new Date(d).toLocaleDateString('fr-FR
 }
 .tpick:last-child {
   border-bottom: 0;
+}
+.noacc {
+  color: #8a5300;
 }
 .person-txt {
   display: flex;

@@ -241,17 +241,60 @@ class CampaignController extends Controller
             ->orderBy('name')->get();
         // Comptes créés pendant une préparation et pas encore activés.
         $pending = \App\Models\Invitation::pending()->whereIn('user_id', $candidates->pluck('id'))->pluck('user_id');
-        $people = $candidates->map(function (User $u) use ($garages, $pending) {
-            $where = $garages->filter(fn ($g) => $u->canAccessGarage($g) && Permissions::has($u, $g, 'inventory.full.count'))->pluck('id')->values();
-
-            return ['id' => $u->id, 'name' => $u->name, 'role_label' => User::ROLE_LABELS[$u->role] ?? $u->role, 'garage_ids' => $where, 'pending' => $pending->contains($u->id)];
-        })->filter(fn ($p) => $p['garage_ids']->isNotEmpty())->values();
+        $people = $candidates->map(fn (User $u) => $this->personRow($u, $garages, $pending->contains($u->id)))
+            ->filter(fn ($p) => $p['garage_ids']->isNotEmpty())->values();
 
         return [
             'people' => $people,
+            // Peut ouvrir à quelqu'un un autre garage du groupe (droit paramètres du groupe).
+            'can_grant_access' => $garages->contains(fn ($g) => $this->canGrantAccess($g)),
             'locations' => $garages->mapWithKeys(fn ($g) => [$g->id => InventoryLocation::visibleFrom($g)->with('zones')->orderBy('position')->get()->map->toApi()->values()]),
             'garages' => $garages->map(fn ($g) => ['id' => $g->id, 'name' => $g->name])->values(),
         ];
+    }
+
+    /**
+     * Une personne proposée pour les équipes : garages où elle peut compter, et garages du groupe
+     * où elle le pourrait si on lui en ouvrait l'accès.
+     */
+    private function personRow(User $u, $garages, bool $pending): array
+    {
+        $canCount = $garages->filter(fn ($g) => Permissions::has($u, $g, 'inventory.full.count'));
+        $homeGroup = $u->group_id ?? $u->garage?->group_id;
+
+        return [
+            'id' => $u->id, 'name' => $u->name, 'role_label' => User::ROLE_LABELS[$u->role] ?? $u->role,
+            'garage_ids' => $canCount->filter(fn ($g) => $u->canAccessGarage($g))->pluck('id')->values(),
+            'grantable_ids' => $canCount->filter(fn ($g) => ! $u->canAccessGarage($g) && $g->group_id && $g->group_id === $homeGroup)->pluck('id')->values(),
+            'pending' => $pending,
+        ];
+    }
+
+    private function canGrantAccess(Garage $g): bool
+    {
+        $me = request()->user();
+
+        return $g->group_id && $me->canAccessGarage($g) && Permissions::has($me, $g, 'settings.group') && ($me->isSuperAdmin() || $me->group_id === $g->group_id);
+    }
+
+    /** Ouvre à une personne du groupe l'accès à un garage de l'inventaire, pour qu'elle puisse y compter. */
+    public function grantAccess(Request $request, int $id, int $userId)
+    {
+        $c = $this->find($id);
+        abort_if($c->isLocked(), 422, 'Cet inventaire est validé.');
+        $data = $request->validate(['garage_id' => ['required', 'integer', Rule::in($c->garageIds())]]);
+        $g = Garage::findOrFail($data['garage_id']);
+        abort_unless($this->canGrantAccess($g), 403, "Seul l'administrateur du groupe peut ouvrir l'accès à un garage.");
+        $u = User::findOrFail($userId);
+        abort_unless(($u->group_id ?? $u->garage?->group_id) === $g->group_id, 422, "{$u->name} ne fait pas partie du groupe de {$g->name}.");
+        if (! $u->canAccessGarage($g)) {
+            $before = $u->extraGarages()->pluck('garages.id')->all();
+            $u->extraGarages()->syncWithoutDetaching([$g->id]);
+            Activity::log('user.access_updated', $u, ['from' => $before, 'to' => $u->extraGarages()->pluck('garages.id')->all(), 'campaign' => $c->name]);
+        }
+        $pending = \App\Models\Invitation::pending()->where('user_id', $u->id)->exists();
+
+        return $this->personRow($u->fresh(), $c->garages, $pending);
     }
 
     /**
@@ -275,7 +318,7 @@ class CampaignController extends Controller
         Activity::log('user.created', $user, ['name' => $user->name, 'role' => $user->role, 'garage' => $garage->name, 'campaign' => $c->name]);
 
         return response()->json([
-            'person' => ['id' => $user->id, 'name' => $user->name, 'role_label' => User::ROLE_LABELS[$user->role] ?? $user->role, 'garage_ids' => [$garage->id], 'pending' => true],
+            'person' => $this->personRow($user, $c->garages, true),
             'invitation' => $inv->toApi(),
         ], 201);
     }

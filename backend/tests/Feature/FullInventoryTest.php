@@ -446,4 +446,28 @@ class FullInventoryTest extends TestCase
         $this->assertSame('WAUZZZGY0RA000012', $w['vehicle']['vin']);
         $this->assertSame(['VO'], $w['details']['zone_types']);
     }
+    public function test_ouvrir_un_garage_a_une_personne_depuis_la_preparation(): void
+    {
+        $this->setUpGroup();
+        Sanctum::actingAs($this->groupAdmin);
+        $this->patchJson('/api/v1/group', ['inventory_full' => true, 'vehicle_types' => ['VN', 'VO']], $this->h($this->ifs))->assertOk();
+        $c = $this->postJson('/api/v1/campaigns', ['name' => 'Ifs et St Lo', 'garage_ids' => [$this->ifs->id, $this->stlo->id]], $this->h($this->ifs))->assertCreated()->json('id');
+
+        // Bruno (St Lo) n'a pas accès à Ifs : il est proposé, avec Ifs ouvrable.
+        $setup = $this->getJson("/api/v1/campaigns/{$c}/setup", $this->h($this->ifs))->assertOk()->assertJsonPath('can_grant_access', true);
+        $bruno = collect($setup->json('people'))->firstWhere('id', $this->counterB->id);
+        $this->assertSame([$this->stlo->id], $bruno['garage_ids']);
+        $this->assertSame([$this->ifs->id], $bruno['grantable_ids']);
+        $this->postJson("/api/v1/campaigns/{$c}/teams", ['name' => 'Ifs', 'member_ids' => [$this->counterB->id], 'assignments' => [['garage_id' => $this->ifs->id]]], $this->h($this->ifs))->assertStatus(422);
+
+        // Le responsable d'Ifs ne peut pas ouvrir un garage ; l'administrateur du groupe, si.
+        Sanctum::actingAs($this->manager);
+        $this->assertFalse($this->getJson("/api/v1/campaigns/{$c}/setup", $this->h($this->ifs))->json('can_grant_access'));
+        $this->postJson("/api/v1/campaigns/{$c}/people/{$this->counterB->id}/garages", ['garage_id' => $this->ifs->id], $this->h($this->ifs))->assertForbidden();
+        Sanctum::actingAs($this->groupAdmin);
+        $this->postJson("/api/v1/campaigns/{$c}/people/{$this->counterB->id}/garages", ['garage_id' => $this->ifs->id], $this->h($this->ifs))
+            ->assertOk()->assertJsonPath('grantable_ids', [])->assertJsonCount(2, 'garage_ids');
+        $this->postJson("/api/v1/campaigns/{$c}/teams", ['name' => 'Ifs', 'member_ids' => [$this->counterB->id], 'assignments' => [['garage_id' => $this->ifs->id]]], $this->h($this->ifs))->assertCreated();
+        $this->assertTrue(ActivityLog::where('action', 'user.access_updated')->exists());
+    }
 }
