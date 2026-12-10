@@ -1,3 +1,8 @@
+<script lang="ts">
+/** Fenêtres ouvertes en même temps (une confirmation par-dessus une fenêtre, par exemple). */
+const openModals = { count: 0 }
+</script>
+
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
@@ -66,11 +71,14 @@ watch(
 
 onMounted(() => {
   previous = document.activeElement as HTMLElement | null
+  openModals.count++
   document.body.style.overflow = 'hidden'
   focusFirst()
 })
 onBeforeUnmount(() => {
-  document.body.style.overflow = ''
+  // Une fenêtre ouverte par-dessus une autre (confirmation) ne rend pas le défilement à la page.
+  openModals.count = Math.max(0, openModals.count - 1)
+  if (!openModals.count) document.body.style.overflow = ''
   previous?.focus?.()
 })
 defineExpose({ focusFirst })

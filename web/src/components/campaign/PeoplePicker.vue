@@ -2,6 +2,7 @@
 // Choix des membres d'une équipe, avec création d'un compte sur place (compte immédiat, lien d'activation).
 import { computed, reactive, ref } from 'vue'
 import { ApiError, post, errorMessage } from '../../api'
+import { askConfirm } from '../../confirm'
 import { toast } from '../../session'
 
 export interface Person {
@@ -39,7 +40,17 @@ const granting = ref<number | null>(null)
 async function grant(p: Person) {
   const m = missing(p)
   const names = m.map(garageName).join(', ')
-  if (!window.confirm(`Donner à ${p.name} l'accès au garage ${names} ? Cette personne pourra y compter et en voir le stock.`)) return
+  const ok = await askConfirm({
+    title: `Donner l'accès à ${names} ?`,
+    message: `${p.name} n'a pas encore accès à ce garage. En lui donnant l'accès :`,
+    points: [
+      `cette personne pourra compter à ${names} dans cet inventaire et les suivants ;`,
+      'elle verra le stock de ce garage dans l\'appli et sur le web ;',
+      'l\'accès se retire ensuite dans la page Groupe.',
+    ],
+    confirm: "Donner l'accès",
+  })
+  if (!ok) return
   granting.value = p.id
   try {
     let updated = p

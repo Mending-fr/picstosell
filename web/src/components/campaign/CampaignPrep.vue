@@ -2,6 +2,7 @@
 // Préparation d'un inventaire complet : stock attendu (import du fichier du DMS) et équipes avec leurs zones.
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ApiError, del, get, post, put, errorMessage } from '../../api'
+import { askConfirm } from '../../confirm'
 import { session, toast } from '../../session'
 import AppModal from '../AppModal.vue'
 import ExpectedList from './ExpectedList.vue'
@@ -283,7 +284,21 @@ async function assignToTeam(t: CampaignTeam) {
   const sp = assignSpot.value
   if (!sp) return
   const lacking = membersWithoutAccess(t)
-  if (lacking.length && !window.confirm(`Donner à ${lacking.map((p) => p.name).join(' et ')} l'accès au garage ${sp.garage}, puis leur confier ${sp.label} ?`)) return
+  if (
+    lacking.length &&
+    !(await askConfirm({
+      title: `Donner l'accès à ${sp.garage} ?`,
+      message: `Pour confier ${sp.label} à ${t.name}, ${lacking.length > 1 ? 'ces personnes doivent' : 'cette personne doit'} avoir accès au garage ${sp.garage} :`,
+      subjects: lacking.map((p) => p.name),
+      points: [
+        `${lacking.length > 1 ? 'elles pourront' : 'elle pourra'} compter à ${sp.garage} dans cet inventaire et les suivants ;`,
+        `${lacking.length > 1 ? 'elles verront' : 'elle verra'} le stock de ce garage dans l'appli et sur le web ;`,
+        "l'accès se retire ensuite dans la page Groupe.",
+      ],
+      confirm: "Donner l'accès et confier",
+    }))
+  )
+    return
   assignForm.busy = true
   try {
     for (const p of lacking) personUpdated(await post<Person>(`/campaigns/${props.campaign.id}/people/${p.id}/garages`, { garage_id: sp.garage_id }))

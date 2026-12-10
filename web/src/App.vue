@@ -5,6 +5,7 @@ import AppTopbar from './components/AppTopbar.vue'
 import AppSidenav from './components/AppSidenav.vue'
 import AddVehicleModal from './components/AddVehicleModal.vue'
 import PriceModal from './components/PriceModal.vue'
+import ConfirmHost from './components/ConfirmHost.vue'
 import { session, isManager } from './session'
 import { modals, openAdd, openPrice, typingIn } from './modals'
 
@@ -57,6 +58,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
   </main>
   <AddVehicleModal v-if="garageSpace && modals.add" @close="modals.add = false" />
   <PriceModal v-if="garageSpace && modals.price && isManager" @close="modals.price = false" />
+  <ConfirmHost />
   <div v-if="session.toast" :key="session.toast.id" class="toast" :class="session.toast.kind" role="status" aria-live="polite">
     {{ session.toast.text }}
   </div>
