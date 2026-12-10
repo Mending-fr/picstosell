@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router'
 import { get, post, errorMessage } from '../api'
 import { session, isManager, can, toast, refreshSidebar } from '../session'
 import { relative, todayLabel, vehicleTitle } from '../labels'
-import { modals, openAdd, openPrice, typingIn } from '../modals'
+import { modals, openAdd, typingIn } from '../modals'
 import type { CampaignSummary, Dashboard, Lead, TodoAction, TodoItem, Vehicle } from '../types'
 
 const router = useRouter()
@@ -218,11 +218,6 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
           <span class="ac-k" aria-hidden="true">P</span>
         </RouterLink>
 
-        <button type="button" class="ac slate" aria-keyshortcuts="S" @click="openPrice">
-          <span class="ac-n">€</span>
-          <span class="ac-txt"><span class="ac-t">Changer un prix</span><span class="ac-x">Ou marquer une voiture vendue</span></span>
-          <span class="ac-k" aria-hidden="true">S</span>
-        </button>
       </template>
       <RouterLink v-else to="/vehicles?status=to_photograph" class="ac slate">
           <span class="ac-n">{{ c ? c.to_photograph : '' }}<span v-if="!c" class="skel" style="width: 20px; height: 20px" /></span>
@@ -341,14 +336,14 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 /* cartes d'action */
 .cards {
   display: grid;
-  grid-template-columns: 1.25fr repeat(3, minmax(0, 1fr));
+  grid-template-columns: 1.25fr repeat(2, minmax(0, 1fr));
   gap: 14px;
 }
 .cards.few {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .cards.plus {
-  grid-template-columns: 1.25fr repeat(4, minmax(0, 1fr));
+  grid-template-columns: 1.25fr repeat(3, minmax(0, 1fr));
 }
 .cards.few.plus {
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -700,8 +695,8 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
   .cards.few.plus {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  /* Cinq cartes sur deux colonnes : la dernière prend toute la ligne. */
-  .cards.plus > .ac:last-child:nth-child(odd) {
+  /* Nombre impair de cartes sur deux colonnes : la dernière prend toute la ligne. */
+  .cards > .ac:last-child:nth-child(odd) {
     grid-column: 1 / -1;
   }
 }

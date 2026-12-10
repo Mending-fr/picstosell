@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Bouton « Plus d'actions » avec son menu, pour ranger les actions secondaires d'une page.
-import { onBeforeUnmount, ref } from 'vue'
+import { nextTick, onBeforeUnmount, ref } from 'vue'
 
 export interface MenuItem {
   label: string
@@ -12,6 +12,25 @@ defineProps<{ items: MenuItem[]; label?: string }>()
 
 const open = ref(false)
 const root = ref<HTMLElement | null>(null)
+const btn = ref<HTMLElement | null>(null)
+const pop = ref<HTMLElement | null>(null)
+/** Le menu est placé par rapport à la fenêtre : un tableau (overflow) ne le coupe plus. */
+const pos = ref<Record<string, string>>({})
+function place() {
+  const b = btn.value?.getBoundingClientRect()
+  if (!b) return
+  const h = pop.value?.offsetHeight ?? 0
+  const below = window.innerHeight - b.bottom - 8
+  const up = h > below && b.top - 8 > below
+  pos.value = {
+    right: `${Math.max(8, window.innerWidth - b.right)}px`,
+    ...(up ? { bottom: `${window.innerHeight - b.top + 4}px` } : { top: `${b.bottom + 4}px` }),
+  }
+}
+function close() {
+  open.value = false
+  stop()
+}
 function onDoc(e: MouseEvent) {
   if (root.value && !root.value.contains(e.target as Node)) open.value = false
 }
@@ -23,11 +42,17 @@ function toggle() {
   if (open.value) {
     document.addEventListener('mousedown', onDoc)
     document.addEventListener('keydown', onKey)
+    window.addEventListener('scroll', close, true)
+    window.addEventListener('resize', close)
+    place()
+    nextTick(place)
   } else stop()
 }
 function stop() {
   document.removeEventListener('mousedown', onDoc)
   document.removeEventListener('keydown', onKey)
+  window.removeEventListener('scroll', close, true)
+  window.removeEventListener('resize', close)
 }
 function run(i: MenuItem) {
   open.value = false
@@ -39,11 +64,11 @@ onBeforeUnmount(stop)
 
 <template>
   <div ref="root" class="mm">
-    <button type="button" class="btn" :aria-expanded="open" aria-haspopup="menu" @click="toggle">
+    <button ref="btn" type="button" class="btn" :aria-expanded="open" aria-haspopup="menu" @click="toggle">
       {{ label ?? "Plus d'actions" }}
       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
     </button>
-    <div v-if="open" class="mm-pop" role="menu">
+    <div v-if="open" ref="pop" class="mm-pop" role="menu" :style="pos">
       <button v-for="i in items" :key="i.label" type="button" role="menuitem" class="mm-i" :class="{ danger: i.danger }" :disabled="i.disabled" @click="run(i)">{{ i.label }}</button>
     </div>
   </div>
@@ -54,10 +79,8 @@ onBeforeUnmount(stop)
   position: relative;
 }
 .mm-pop {
-  position: absolute;
-  right: 0;
-  top: calc(100% + 4px);
-  z-index: 30;
+  position: fixed;
+  z-index: 60;
   min-width: 220px;
   background: #fff;
   border-radius: 12px;
