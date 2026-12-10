@@ -36,7 +36,7 @@ const showUsage = computed(() => props.variant === 'garage' && !!session.usage?.
 
 function search() {
   const s = q.value.trim()
-  router.push({ path: '/vehicles', query: s ? { q: s } : {} })
+  router.push({ path: '/parc', query: s ? { q: s } : {} })
   q.value = ''
   searchEl.value?.blur()
 }

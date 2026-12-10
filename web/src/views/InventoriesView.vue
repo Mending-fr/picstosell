@@ -60,7 +60,7 @@ const time = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString('fr
           <span>{{ p.name }}<span v-if="p.scope === 'group'" class="muted"> (groupe)</span><span v-if="p.zones?.length" class="muted"> · {{ p.zones.length }} zone{{ p.zones.length > 1 ? 's' : '' }}</span></span>
         </li>
       </ul>
-      <RouterLink v-if="can('settings.locations', 'settings.group')" :to="{ path: '/settings', query: { onglet: 'lieux' } }" class="btn btn-sm" style="align-self: flex-start">Gérer les lieux et les zones</RouterLink>
+      <RouterLink v-if="can('settings.locations', 'settings.group')" to="/parc/lieux" class="btn btn-sm" style="align-self: flex-start">Gérer les lieux et les zones</RouterLink>
     </section>
 
     <div class="table-wrap">
@@ -72,9 +72,9 @@ const time = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString('fr
           <template v-if="!list && !error">
             <tr v-for="i in 3" :key="i"><td colspan="8"><span class="skel" style="display: block; width: 260px; height: 14px" /></td></tr>
           </template>
-          <tr v-for="inv in list ?? []" :key="inv.id" class="clickable" @click="router.push(`/vehicles/inventaires/${inv.id}`)">
+          <tr v-for="inv in list ?? []" :key="inv.id" class="clickable" @click="router.push(`/parc/inventaires/${inv.id}`)">
             <td>
-              <RouterLink :to="`/vehicles/inventaires/${inv.id}`" class="day" @click.stop>{{ day(inv.created_at) }}</RouterLink>
+              <RouterLink :to="`/parc/inventaires/${inv.id}`" class="day" @click.stop>{{ day(inv.created_at) }}</RouterLink>
               <span class="muted" style="font-size: 12px; margin-left: 6px">{{ time(inv.created_at) }}</span>
               <span v-if="inv.status === 'running'" class="pill" style="margin-left: 6px; background: #e0f0ff; color: #00428a">En cours</span>
             </td>

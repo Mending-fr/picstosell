@@ -209,7 +209,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
     <section aria-labelledby="todo" class="todo panel">
       <div class="todo-head">
         <h2 id="todo" class="section-title">À faire aujourd'hui</h2>
-        <RouterLink to="/vehicles" class="all">Voir le parc</RouterLink>
+        <RouterLink to="/vehicles" class="all">Voir les annonces</RouterLink>
       </div>
       <template v-if="!data && !error">
         <div v-for="i in 3" :key="i" class="tr">

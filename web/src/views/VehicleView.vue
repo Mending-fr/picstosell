@@ -636,7 +636,7 @@ onBeforeRouteLeave(() => {
   <div class="page">
     <div v-if="notFound" class="empty" style="min-height: 60vh; justify-content: center">
       <strong>Cette voiture n'existe pas ou a été supprimée</strong>
-      <RouterLink to="/vehicles" class="btn btn-primary">Retour au parc</RouterLink>
+      <RouterLink to="/parc" class="btn btn-primary">Retour au stock</RouterLink>
     </div>
     <div v-else-if="loadError" class="empty" style="min-height: 60vh; justify-content: center">
       <strong>Impossible d'afficher cette voiture</strong>

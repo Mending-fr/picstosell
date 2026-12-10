@@ -58,7 +58,7 @@ const form = reactive(blank())
 // Type (VN, VO, VR, VD) parmi ceux activés pour le garage, et ajout au showroom.
 const types = computed(() => session.context?.types ?? [])
 const vtype = ref<VehicleType>(types.value.some((t) => t.key === 'VO') ? 'VO' : (types.value[0]?.key ?? 'VO'))
-const inShowroom = ref(true)
+const inShowroom = ref(modals.addShowroom)
 const editing = ref(false)
 const showHistory = ref(false)
 const errors = ref<Record<string, string>>({})

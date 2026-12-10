@@ -38,38 +38,54 @@ const items = computed<Item[]>(() => {
       { to: '/mending/users', label: 'Utilisateurs', icon: 'users', match: /^\/mending\/users/ },
     ]
   }
-  const list: Item[] = [
-    { to: '/', label: 'Accueil', icon: 'home', match: /^\/$/ },
+  return []
+})
+
+/** Espace garage : deux blocs, la vente (showroom) et la gestion du parc. */
+const sections = computed<{ title: string; items: Item[] }[]>(() => {
+  if (props.variant === 'mending') return [{ title: '', items: items.value }]
+  const onList = (path: string, st: string) => route.path === path && status.value === st
+  const sale: Item[] = [
     {
       to: '/vehicles',
-      label: 'Parc',
+      label: 'Annonces',
       icon: 'car',
-      match: /^\/vehicles/,
+      match: /^\/vehicles\/?$/,
       badge: isManager.value ? session.toReview : undefined,
       title: 'Voitures à vérifier',
-      subs: [
-        ...(isManager.value
-          ? [
-              { to: { path: '/vehicles', query: { status: 'to_review' } }, label: 'À vérifier', on: () => route.path === '/vehicles' && status.value === 'to_review', badge: session.toReview },
-              { to: { path: '/vehicles', query: { status: 'sold' } }, label: 'Vendues', on: () => route.path === '/vehicles' && status.value === 'sold' },
-            ]
-          : []),
-        { to: { path: '/vehicles', query: { status: 'stock' } }, label: 'Hors showroom', on: () => route.path === '/vehicles' && status.value === 'stock' },
-        ...(can('inventory.simple') ? [{ to: '/vehicles/inventaires', label: 'Inventaires simples', on: () => route.path.startsWith('/vehicles/inventaires') }] : []),
-      ],
+      subs: isManager.value
+        ? [
+            { to: { path: '/vehicles', query: { status: 'to_review' } }, label: 'À vérifier', on: () => onList('/vehicles', 'to_review'), badge: session.toReview },
+            { to: { path: '/vehicles', query: { status: 'online' } }, label: 'En ligne', on: () => onList('/vehicles', 'online') },
+            { to: { path: '/vehicles', query: { status: 'sold' } }, label: 'Vendues', on: () => onList('/vehicles', 'sold') },
+          ]
+        : undefined,
     },
   ]
-  if (can('inventory.full.manage', 'inventory.full.declare')) {
-    list.push({ to: '/inventaires', label: 'Inventaire complet', icon: 'clipboard', match: /^\/inventaires/ })
-  }
   if (isManager.value) {
-    list.push(
+    sale.push(
       { to: '/leads', label: 'Demandes', icon: 'inbox', match: /^\/leads/, badge: session.newLeads, title: 'Nouvelles demandes' },
-      { to: '/showroom', label: 'Showroom', icon: 'image', match: /^\/showroom/ },
       { to: '/site', label: 'Site', icon: 'globe', match: /^\/site/ },
+      { to: '/showroom', label: 'Décor photo', icon: 'image', match: /^\/showroom/ },
     )
   }
-  return list
+  const fleet: Item[] = [
+    {
+      to: '/parc',
+      label: 'Stock',
+      icon: 'list',
+      match: /^\/parc\/?$/,
+      subs: [{ to: { path: '/parc', query: { status: 'stock' } }, label: 'Hors showroom', on: () => onList('/parc', 'stock') }],
+    },
+  ]
+  if (can('inventory.simple')) fleet.push({ to: '/parc/inventaires', label: 'Inventaires simples', icon: 'scan', match: /^\/parc\/inventaires/ })
+  if (can('inventory.full.manage', 'inventory.full.declare')) fleet.push({ to: '/inventaires', label: 'Inventaire complet', icon: 'clipboard', match: /^\/inventaires/ })
+  if (can('settings.locations', 'settings.group')) fleet.push({ to: '/parc/lieux', label: 'Lieux et zones', icon: 'pin', match: /^\/parc\/lieux/ })
+  return [
+    { title: '', items: [{ to: '/', label: 'Accueil', icon: 'home', match: /^\/$/ }] },
+    { title: 'Vente', items: sale },
+    { title: 'Gestion de parc', items: fleet },
+  ]
 })
 
 function isOn(i: Item) {
@@ -80,24 +96,27 @@ function isOn(i: Item) {
 <template>
   <div v-if="open" class="scrim" @click="emit('close')" />
   <nav class="side" :class="{ open }" :aria-label="variant === 'mending' ? 'Menu Mending' : 'Menu principal'">
-    <template v-for="i in items" :key="i.to">
-      <RouterLink :to="i.to" class="ni" :class="{ on: isOn(i) && !i.subs?.some((s) => s.on()) }" :aria-current="isOn(i) ? 'page' : undefined">
-        <AppIcon :name="i.icon" class="ic" />
-        <span class="grow">{{ i.label }}</span>
-        <span v-if="i.badge" class="cnt" :title="i.title">{{ i.badge }}</span>
-      </RouterLink>
-      <template v-if="i.subs && isOn(i)">
-        <RouterLink v-for="s in i.subs" :key="s.label" :to="s.to" class="ns" :class="{ on: s.on() }">
-          <span class="grow">{{ s.label }}</span>
-          <span v-if="s.badge" class="cnt">{{ s.badge }}</span>
+    <template v-for="sec in sections" :key="sec.title">
+      <p v-if="sec.title" class="sect">{{ sec.title }}</p>
+      <template v-for="i in sec.items" :key="i.to">
+        <RouterLink :to="i.to" class="ni" :class="{ on: isOn(i) && !i.subs?.some((s) => s.on()) }" :aria-current="isOn(i) ? 'page' : undefined">
+          <AppIcon :name="i.icon" class="ic" />
+          <span class="grow">{{ i.label }}</span>
+          <span v-if="i.badge" class="cnt" :title="i.title">{{ i.badge }}</span>
         </RouterLink>
+        <template v-if="i.subs && isOn(i)">
+          <RouterLink v-for="s in i.subs" :key="s.label" :to="s.to" class="ns" :class="{ on: s.on() }">
+            <span class="grow">{{ s.label }}</span>
+            <span v-if="s.badge" class="cnt">{{ s.badge }}</span>
+          </RouterLink>
+        </template>
       </template>
     </template>
     <div class="grow" />
     <RouterLink v-if="variant === 'garage' && can('settings.group') && session.context?.garage.group_id" to="/groupe" class="ni" :class="{ on: route.path.startsWith('/groupe') }">
       <AppIcon name="network" class="ic" /><span>{{ session.context?.garage.group_name ?? 'Groupe' }}</span>
     </RouterLink>
-    <RouterLink v-if="variant === 'garage' && (isManager || can('settings.users', 'settings.locations'))" to="/settings" class="ni" :class="{ on: route.path.startsWith('/settings') }">
+    <RouterLink v-if="variant === 'garage' && (isManager || can('settings.users'))" to="/settings" class="ni" :class="{ on: route.path.startsWith('/settings') }">
       <AppIcon name="settings" class="ic" /><span>Réglages</span>
     </RouterLink>
   </nav>
@@ -161,6 +180,14 @@ function isOn(i: Item) {
 }
 .grow {
   flex: 1;
+}
+.sect {
+  margin: 14px 10px 4px;
+  font-size: 11.5px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #7a7a7a;
 }
 .cnt {
   min-width: 24px;

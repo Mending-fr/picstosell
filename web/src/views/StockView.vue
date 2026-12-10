@@ -13,28 +13,48 @@ const router = useRouter()
 const all = ref<Vehicle[] | null>(null)
 const error = ref('')
 
-type Tab = 'all' | 'stock' | 'to_photograph' | 'to_review' | 'ready' | 'online' | 'sold'
-const TABS: { id: Tab; label: string; match: VehicleStatus[] }[] = [
-  { id: 'all', label: 'Toutes', match: ['stock', 'to_photograph', 'processing', 'to_review', 'ready', 'online', 'sold'] },
-  // Véhicules du stock (import du DMS, inventaire) qui ne sont pas au showroom.
-  { id: 'stock', label: 'Hors showroom', match: ['stock'] },
-  { id: 'to_photograph', label: 'À photographier', match: ['to_photograph', 'processing'] },
-  { id: 'to_review', label: 'À vérifier', match: ['to_review'] },
-  { id: 'ready', label: 'Prêtes', match: ['ready'] },
-  { id: 'online', label: 'En ligne', match: ['online'] },
-  { id: 'sold', label: 'Vendues', match: ['sold'] },
-]
+/**
+ * Deux usages de la même liste :
+ * - « sale » (Vente, Annonces) : les voitures au showroom, par étape de mise en vente ;
+ * - « stock » (Gestion de parc, Stock) : tout le parc, tous types, au showroom ou non.
+ */
+const mode = computed<'sale' | 'stock'>(() => (route.meta.mode === 'stock' ? 'stock' : 'sale'))
+const base = computed(() => (all.value ?? []).filter((v) => mode.value === 'stock' || v.in_showroom))
 
-const tab = ref<Tab>((TABS.find((t) => t.id === route.query.status)?.id ?? 'all') as Tab)
+type Tab = 'all' | 'stock' | 'showroom' | 'to_photograph' | 'to_review' | 'ready' | 'online' | 'sold'
+interface TabDef {
+  id: Tab
+  label: string
+  match: (v: Vehicle) => boolean
+}
+const has = (...st: VehicleStatus[]) => (v: Vehicle) => st.includes(v.status)
+const SALE_TABS: TabDef[] = [
+  { id: 'all', label: 'Toutes', match: has('to_photograph', 'processing', 'to_review', 'ready', 'online', 'sold') },
+  { id: 'to_photograph', label: 'À photographier', match: has('to_photograph', 'processing') },
+  { id: 'to_review', label: 'À vérifier', match: has('to_review') },
+  { id: 'ready', label: 'Prêtes', match: has('ready') },
+  { id: 'online', label: 'En ligne', match: has('online') },
+  { id: 'sold', label: 'Vendues', match: has('sold') },
+]
+const STOCK_TABS: TabDef[] = [
+  { id: 'all', label: 'Tout le parc', match: (v) => v.status !== 'sold' },
+  { id: 'showroom', label: 'Au showroom', match: (v) => v.in_showroom && v.status !== 'sold' },
+  // Véhicules du stock (import du DMS, inventaire) qui ne sont pas au showroom.
+  { id: 'stock', label: 'Hors showroom', match: (v) => !v.in_showroom && v.status !== 'sold' },
+  { id: 'sold', label: 'Vendus', match: has('sold') },
+]
+const TABS = computed(() => (mode.value === 'stock' ? STOCK_TABS : SALE_TABS))
+
+const tab = ref<Tab>((TABS.value.find((t) => t.id === route.query.status)?.id ?? 'all') as Tab)
 const q = ref(typeof route.query.q === 'string' ? route.query.q : '')
 const type = ref<VehicleType | ''>(typeof route.query.type === 'string' ? (route.query.type as VehicleType) : '')
 const types = computed(() => session.context?.types ?? [])
 
 // Le menu (À vérifier, Vendues) change l'étape par l'adresse (?status=), sans recharger la page.
 watch(
-  () => route.query.status,
-  (v) => {
-    const t = TABS.find((x) => x.id === v)?.id ?? 'all'
+  () => [route.query.status, mode.value],
+  ([v]) => {
+    const t = TABS.value.find((x) => x.id === v)?.id ?? 'all'
     if (t !== tab.value) tab.value = t as Tab
   },
 )
@@ -72,7 +92,7 @@ onMounted(() => {
     const query = { ...route.query }
     delete query.ajouter
     router.replace({ query })
-    openAdd()
+    openAdd('', mode.value === 'sale')
   }
 })
 watch(
@@ -90,13 +110,13 @@ function matchesQ(v: Vehicle, s: string) {
 
 const searched = computed(() => {
   const s = q.value.trim().toLowerCase()
-  return (all.value ?? []).filter((v) => matchesQ(v, s) && (!type.value || v.type === type.value))
+  return base.value.filter((v) => matchesQ(v, s) && (!type.value || v.type === type.value))
 })
 const rows = computed(() => {
-  const t = TABS.find((x) => x.id === tab.value)!
-  return searched.value.filter((v) => t.match.includes(v.status))
+  const t = TABS.value.find((x) => x.id === tab.value) ?? TABS.value[0]
+  return searched.value.filter(t.match)
 })
-const count = (t: (typeof TABS)[number]) => searched.value.filter((v) => t.match.includes(v.status)).length
+const count = (t: TabDef) => searched.value.filter(t.match).length
 
 // ---------- pages : autant de lignes que l'écran en affiche, sans défiler ----------
 const page = ref(1)
@@ -118,14 +138,15 @@ const shown = computed(() => {
 const year = (v: Vehicle) => (v.first_registration ? v.first_registration.slice(0, 4) : '–')
 
 function cta(v: Vehicle): string {
-  if (v.status === 'sold' && v.published_at) return "Retirer l'annonce"
+  if (v.status === 'sold' && v.published_at && mode.value === 'sale') return "Retirer l'annonce"
+  if (mode.value === 'stock') return 'Voir'
   if (!isManager.value) return v.status === 'to_photograph' ? 'Ajouter les photos' : 'Voir'
   return STATUS[v.status].cta
 }
 
 const busy = ref<number | null>(null)
 async function action(v: Vehicle) {
-  if (v.status === 'sold' && v.published_at) {
+  if (v.status === 'sold' && v.published_at && mode.value === 'sale') {
     busy.value = v.id
     try {
       await post(`/vehicles/${v.id}/publish`, { published: false })
@@ -142,16 +163,16 @@ async function action(v: Vehicle) {
 }
 
 function exportCsv() {
-  const head = ['Type', 'Plaque', 'VIN', 'Dossier', 'Marque', 'Modèle', 'Version', 'Prix', 'Kilométrage', 'Jours au parc', 'Demandes', 'Étape']
+  const head = ['Type', 'Plaque', 'VIN', 'Dossier', 'Marque', 'Modèle', 'Version', 'Prix', 'Kilométrage', 'Jours au parc', 'Au showroom', 'Demandes', 'Étape']
   const lines = rows.value.map((v) =>
-    [v.type, v.plate, v.vin, v.dms_dossier, v.make, v.model, v.version, v.price, v.mileage, v.days_in_stock, v.leads_count, STATUS[v.status].label]
+    [v.type, v.plate, v.vin, v.dms_dossier, v.make, v.model, v.version, v.price, v.mileage, v.days_in_stock, v.in_showroom ? 'oui' : 'non', v.leads_count, STATUS[v.status].label]
       .map((x) => `"${String(x ?? '').replace(/"/g, '""')}"`)
       .join(';'),
   )
   const blob = new Blob(['﻿' + [head.join(';'), ...lines].join('\n')], { type: 'text/csv;charset=utf-8' })
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob)
-  a.download = `stock-${new Date().toISOString().slice(0, 10)}.csv`
+  a.download = `${mode.value === 'stock' ? 'parc' : 'annonces'}-${new Date().toISOString().slice(0, 10)}.csv`
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 2000)
 }
@@ -159,10 +180,13 @@ function exportCsv() {
 
 <template>
   <div class="page-head">
-    <h1>Mon parc</h1>
+    <div>
+      <h1>{{ mode === 'stock' ? 'Stock' : 'Annonces' }}</h1>
+      <p class="sub">{{ mode === 'stock' ? 'Tout le parc : VN, VO, VR, VD, au showroom ou non.' : 'Les voitures au showroom, de la prise de vue à la vente.' }}</p>
+    </div>
     <div class="row">
       <button v-if="isManager" type="button" class="btn" :disabled="!rows.length" @click="exportCsv">Exporter la liste</button>
-      <button type="button" class="btn btn-primary" aria-keyshortcuts="N" @click="openAdd">
+      <button type="button" class="btn btn-primary" aria-keyshortcuts="N" @click="openAdd('', mode === 'sale')">
         Ajouter une voiture<span class="kbd-inv" aria-hidden="true">N</span>
       </button>
     </div>
@@ -173,7 +197,7 @@ function exportCsv() {
   </p>
 
   <div class="table-wrap">
-    <div role="tablist" aria-label="Filtrer par étape" class="tabs tbar">
+    <div role="tablist" :aria-label="mode === 'stock' ? 'Filtrer le parc' : 'Filtrer par étape'" class="tabs tbar">
       <button v-for="t in TABS" :key="t.id" type="button" role="tab" class="tab" :aria-selected="tab === t.id" @click="tab = t.id">
         {{ t.label }}<span class="n">{{ all ? count(t) : '' }}</span>
       </button>
@@ -198,12 +222,13 @@ function exportCsv() {
           <th>Type</th>
           <th>Plaque</th>
           <th>Année</th>
-          <th>Énergie</th>
+          <th class="c-fuel">Énergie</th>
           <th class="r">Km</th>
           <th class="r">Prix</th>
           <th>Au parc depuis</th>
-          <th>Demandes</th>
-          <th>Étape</th>
+          <th v-if="mode === 'sale'">Demandes</th>
+          <th v-else>Dossier</th>
+          <th>{{ mode === 'stock' ? 'Showroom' : 'Étape' }}</th>
           <th><span class="sr-only">Action</span></th>
         </tr>
       </thead>
@@ -231,11 +256,12 @@ function exportCsv() {
             <span v-else class="small muted" :title="v.vin ?? undefined">VIN …{{ (v.vin ?? '').slice(-6) }}</span>
           </td>
           <td>{{ year(v) }}</td>
-          <td class="soft">{{ fuelLabel(v.fuel) || '–' }}</td>
+          <td class="soft c-fuel">{{ fuelLabel(v.fuel) || '–' }}</td>
           <td class="r">{{ num(v.mileage) || '–' }}</td>
           <td class="r" style="font-weight: 500">{{ euros(v.price) || '–' }}</td>
           <td :style="{ color: v.days_in_stock > 45 ? 'var(--amber-ink)' : undefined, fontWeight: v.days_in_stock > 45 ? 500 : undefined }">{{ days(v.days_in_stock) }}</td>
-          <td>{{ v.status === 'online' || v.status === 'sold' || v.leads_count ? v.leads_count : '–' }}</td>
+          <td v-if="mode === 'sale'">{{ v.status === 'online' || v.status === 'sold' || v.leads_count ? v.leads_count : '–' }}</td>
+          <td v-else class="soft">{{ v.dms_dossier ?? '–' }}</td>
           <td><StatusPill :status="v.status" /></td>
           <td style="text-align: right">
             <button type="button" class="btn-link" :disabled="busy === v.id" @click.stop="action(v)">{{ cta(v) }}</button>
@@ -249,9 +275,9 @@ function exportCsv() {
         <button type="button" class="btn" @click="q = ''">Effacer la recherche</button>
       </template>
       <template v-else-if="all.length === 0">
-        <strong>Votre parc est vide</strong>
-        <span>Ajoutez votre première voiture avec sa plaque.</span>
-        <button type="button" class="btn btn-primary" @click="openAdd">Ajouter une voiture</button>
+        <strong>{{ mode === 'stock' ? 'Votre parc est vide' : 'Aucune voiture au showroom' }}</strong>
+        <span>{{ mode === 'stock' ? 'Ajoutez une voiture ou importez le stock du DMS depuis un inventaire complet.' : 'Ajoutez une voiture au showroom avec sa plaque.' }}</span>
+        <button type="button" class="btn btn-primary" @click="openAdd('', mode === 'sale')">Ajouter une voiture</button>
       </template>
       <template v-else>Aucune voiture ici pour l'instant.</template>
     </div>
@@ -270,11 +296,18 @@ function exportCsv() {
 </template>
 
 <style scoped>
+.sub {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--muted-3);
+}
 .tsel {
   margin-left: auto;
   align-self: center;
 }
 .tsel select {
+  width: auto;
+  max-width: 180px;
   height: 30px;
   font-size: 13px;
 }
@@ -323,6 +356,12 @@ function exportCsv() {
 }
 .r {
   text-align: right;
+}
+/* Sur un écran moyen, l'énergie laisse la place à l'action de la ligne. */
+@media (max-width: 1480px) {
+  .c-fuel {
+    display: none;
+  }
 }
 .soft {
   color: var(--muted);

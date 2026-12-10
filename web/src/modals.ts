@@ -6,14 +6,17 @@ export const modals = reactive({
   add: false,
   /** Plaque à pré-remplir dans « Ajouter une voiture » (venue d'un inventaire). */
   addPlate: '',
+  /** Case « Ajouter au showroom » cochée à l'ouverture (décochée depuis la gestion de parc). */
+  addShowroom: true,
   price: false,
   /** Incrémenté quand une modale a modifié le stock : les vues abonnées se rechargent. */
   version: 0,
 })
 
-export function openAdd(plate: unknown = '') {
+export function openAdd(plate: unknown = '', showroom = true) {
   modals.price = false
   modals.addPlate = typeof plate === 'string' ? plate : ''
+  modals.addShowroom = showroom
   modals.add = true
 }
 

@@ -27,7 +27,7 @@ Vérifié : droit `vehicles.change_type` requis, historique, droit showroom, VIN
 
 ## 4. Lieux et zones
 
-Le gérant (ou le groupe pour les lieux communs) ouvre **Réglages, Lieux et zones** : lieu « Parc », zones « Rangée VN » (VN seulement) et « Rangée VO » (VO seulement).
+Le gérant (ou le groupe pour les lieux communs) ouvre **Gestion de parc, Lieux et zones** : lieu « Parc », zones « Rangée VN » (VN seulement) et « Rangée VO » (VO seulement).
 
 Vérifié : création des lieux et zones, restriction par type, utilisée ensuite pour l'anomalie « hors zone ».
 
@@ -35,7 +35,7 @@ Vérifié : création des lieux et zones, restriction par type, utilisée ensuit
 
 1. Le responsable ouvre **Inventaire complet**, crée « Inventaire fin d'année » sur Ifs et St Lo (garages du même groupe auxquels il a accès).
 2. Il importe le fichier « Déversement stock » d'Eris Motors (CSV, un par type). L'aperçu donne le nombre de lignes, la date du stock et les « Lieux » du DMS à faire correspondre : il associe « IFS PARC » à Ifs / Parc et « SAINT-LÔ » à St Lo, puis applique.
-3. Les véhicules sont créés ou complétés (rapprochement par VIN puis par plaque) ; une fiche déjà au showroom garde ses données et y reste ; les véhicules importés sont hors showroom (filtre **Parc, Hors showroom**).
+3. Les véhicules sont créés ou complétés (rapprochement par VIN puis par plaque) ; une fiche déjà au showroom garde ses données et y reste ; les véhicules importés sont hors showroom (**Gestion de parc, Stock, Hors showroom**).
 4. Il crée les équipes : membres choisis parmi les personnes qui peuvent compter dans ces garages, et pour chacune des affectations (garage entier, lieu ou zone).
 
 Vérifié : import (5 lignes, date 09/12/2026, correspondances), 4 créés et 1 mis à jour, showroom préservé, refus d'un membre sans accès au garage (« Alice n'a pas accès au garage Audi St Lo »), refus d'ouvrir sans équipe. Sans fichier importé, le stock attendu est celui des véhicules connus des types activés.
@@ -75,7 +75,7 @@ Vérifié : un compteur ne peut pas signaler, motif hors liste refusé, type req
 
 ## 9. Inventaire simple
 
-Quand le module est actif pour le garage, un compteur lance un tour du parc depuis l'appli (sans fichier ni équipes) ; le gérant consulte les **Inventaires simples** depuis **Parc**. Coupé par le groupe pour un garage, il est refusé (403).
+Quand le module est actif pour le garage, un compteur lance un tour du parc depuis l'appli (sans fichier ni équipes) ; le gérant consulte les **Inventaires simples** dans **Gestion de parc**. Coupé par le groupe pour un garage, il est refusé (403).
 
 ## 10. Journal
 

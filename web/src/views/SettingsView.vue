@@ -7,7 +7,6 @@ import { can, isManager, session, toast } from '../session'
 import type { Garage, GarageRole, GarageSettings, Invitation, Perm, Usage, User } from '../types'
 import { ROLE_LABEL, ROLE_HELP } from '../team'
 import AppModal from '../components/AppModal.vue'
-import LocationsPanel from '../components/LocationsPanel.vue'
 import ActivityLog from '../components/ActivityLog.vue'
 import InviteModal from '../components/InviteModal.vue'
 import PendingInvitations from '../components/PendingInvitations.vue'
@@ -15,12 +14,11 @@ import MoreMenu, { type MenuItem } from '../components/MoreMenu.vue'
 
 const route = useRoute()
 const router = useRouter()
-type Tab = 'team' | 'lieux' | 'journal' | 'photos' | 'docs' | 'plan'
+type Tab = 'team' | 'journal' | 'photos' | 'docs' | 'plan'
 const TABS = computed(() =>
   (
     [
       { id: 'team', label: 'Équipe et droits', show: can('settings.users') },
-      { id: 'lieux', label: 'Lieux et zones', show: can('settings.locations', 'settings.group') },
       { id: 'journal', label: 'Journal', show: isManager.value },
       { id: 'photos', label: 'Photos', show: isManager.value },
       { id: 'docs', label: 'Documents', show: isManager.value },
@@ -238,7 +236,6 @@ onMounted(() => {
     </AppModal>
   </template>
 
-  <LocationsPanel v-if="tab === 'lieux'" />
   <ActivityLog v-if="tab === 'journal'" />
 
   <!-- Photos -->

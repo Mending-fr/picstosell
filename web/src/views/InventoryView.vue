@@ -88,7 +88,7 @@ async function link(p: InventoryPlate, vehicleId: string) {
 <template>
   <div class="page">
     <header class="head">
-      <RouterLink to="/vehicles/inventaires" class="icon-btn" aria-label="Retour aux inventaires">
+      <RouterLink to="/parc/inventaires" class="icon-btn" aria-label="Retour aux inventaires">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
       </RouterLink>
       <div class="col" style="gap: 2px; min-width: 0">
@@ -159,7 +159,7 @@ async function link(p: InventoryPlate, vehicleId: string) {
                 </td>
                 <td><span class="plate">{{ c.plate }}</span></td>
                 <td v-if="c.last_seen" class="soft" style="text-align: right">
-                  <RouterLink :to="`/vehicles/inventaires/${c.last_seen.inventory_id}`" class="car" style="font-weight: 400">{{ c.last_seen.location }}, le {{ short(c.last_seen.at) }}</RouterLink>
+                  <RouterLink :to="`/parc/inventaires/${c.last_seen.inventory_id}`" class="car" style="font-weight: 400">{{ c.last_seen.location }}, le {{ short(c.last_seen.at) }}</RouterLink>
                 </td>
               </tr>
             </tbody>
