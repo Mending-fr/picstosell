@@ -697,6 +697,7 @@ export interface CampaignProgress {
   unknown_reads: number
   garages: { id: number; name: string; expected: number; seen: number; seen_elsewhere: number; by_type: Record<string, { expected: number; seen: number }> }[]
   teams: { id: number; name: string; members: string[]; reads: number; last_read_at: string | null; running: boolean }[]
+  zones: { label: string; garage: string | null; team: string | null; state: 'todo' | 'running' | 'done'; reads: number; last_read_at: string | null }[]
   recent: CampaignRead[]
 }
 

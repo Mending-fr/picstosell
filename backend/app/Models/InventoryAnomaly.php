@@ -13,7 +13,7 @@ class InventoryAnomaly extends Model
 
     public const KIND_LABELS = [
         'missing' => 'Manquant',
-        'other_site' => 'Vu sur un autre site',
+        'other_site' => 'Compté sur un autre site',
         'not_in_stock' => 'Hors stock',
         'wrong_zone' => 'Hors zone',
         'id_mismatch' => 'Plaque et VIN discordants',

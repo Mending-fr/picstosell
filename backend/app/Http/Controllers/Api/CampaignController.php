@@ -129,7 +129,7 @@ class CampaignController extends Controller
     {
         $c = $this->find($id);
         abort_if($c->isLocked(), 422, 'Cet inventaire est validé.');
-        abort_if($c->status !== 'draft', 422, 'Le stock se charge avant d\'ouvrir le comptage.');
+        abort_if($c->status !== 'draft', 422, 'Le stock attendu s\'importe avant d\'ouvrir le comptage.');
         $data = $request->validate([
             'file' => 'required|file|max:10240',
             'type' => ['nullable', Rule::in(Settings::TYPES)],
@@ -156,7 +156,7 @@ class CampaignController extends Controller
     public function applyImport(Request $request, int $id, int $importId)
     {
         $c = $this->find($id);
-        abort_if($c->status !== 'draft', 422, 'Le stock se charge avant d\'ouvrir le comptage.');
+        abort_if($c->status !== 'draft', 422, 'Le stock attendu s\'importe avant d\'ouvrir le comptage.');
         $imp = $c->imports()->findOrFail($importId);
         abort_if($imp->status !== 'preview', 422, 'Ce fichier a déjà été traité.');
         $data = $request->validate([
@@ -184,7 +184,7 @@ class CampaignController extends Controller
     {
         $c = $this->find($id);
         $imp = $c->imports()->findOrFail($importId);
-        abort_if($imp->status !== 'preview', 422, 'Un fichier déjà appliqué ne s\'annule pas : rechargez un fichier corrigé.');
+        abort_if($imp->status !== 'preview', 422, 'Un fichier déjà importé ne s\'annule pas : importez un fichier corrigé.');
         $imp->update(['status' => 'cancelled', 'rows' => []]);
 
         return response()->noContent();
@@ -433,7 +433,7 @@ class CampaignController extends Controller
     public function reopen(int $id)
     {
         $c = $this->find($id);
-        abort_if($c->status !== 'validating', 422, 'Seul un inventaire en validation peut être rouvert.');
+        abort_if($c->status !== 'validating', 422, 'Le comptage ne peut être rouvert que pendant la validation.');
         $c->update(['status' => 'counting', 'counting_closed_at' => null, 'counting_closed_by' => null]);
         Activity::log('campaign.reopened', $c);
 
@@ -466,6 +466,40 @@ class CampaignController extends Controller
         })->values();
         $recent = InventoryRead::where('campaign_id', $c->id)->with('user', 'garage', 'zone', 'location', 'vehicle')->latest('read_at')->limit(30)->get()->map->toApi();
 
+        // Avancement zone par zone : chaque zone assignée à une équipe, plus les comptages faits hors des zones assignées.
+        $tours = $c->tours()->with('zone.location', 'location', 'garage', 'user', 'team')->withCount('reads')->withMax('reads', 'read_at')->get();
+        $used = [];
+        $zoneRow = function (string $label, ?string $garage, ?string $team, $matching) use (&$used) {
+            foreach ($matching as $t) {
+                $used[$t->id] = true;
+            }
+
+            return [
+                'label' => $label, 'garage' => $garage, 'team' => $team,
+                'state' => $matching->contains('status', 'running') ? 'running' : ($matching->isNotEmpty() ? 'done' : 'todo'),
+                'reads' => (int) $matching->sum('reads_count'), 'last_read_at' => $matching->max('reads_max_read_at'),
+            ];
+        };
+        $tourLabel = fn ($t) => $t->zone ? trim(($t->zone->location?->name ? $t->zone->location->name.' · ' : '').$t->zone->name) : ($t->location?->name ?? 'Tout le garage');
+        $zones = collect();
+        foreach ($c->teams()->with('assignments.zone.location', 'assignments.location', 'assignments.garage')->get() as $team) {
+            $mine = $tours->where('team_id', $team->id);
+            foreach ($team->assignments as $a) {
+                $api = $a->toApi();
+                $label = $api['zone'] ? trim(($api['location'] ? $api['location'].' · ' : '').$api['zone']) : ($api['location'] ?? 'Tout le garage');
+                $zones->push($zoneRow($label, $api['garage'], $team->name, $mine->filter(fn ($t) => $a->zone_id
+                    ? $t->zone_id === $a->zone_id
+                    : ($a->location_id ? ! $t->zone_id && $t->location_id === $a->location_id : ! $t->zone_id && ! $t->location_id && $t->garage_id === $a->garage_id))));
+            }
+            if ($team->assignments->isEmpty() && $mine->isEmpty()) {
+                $zones->push($zoneRow('Tout le garage', null, $team->name, collect()));
+            }
+        }
+        foreach ($tours->reject(fn ($t) => isset($used[$t->id]))->groupBy(fn ($t) => $t->garage_id.'|'.$tourLabel($t).'|'.($t->team_id ?? 'u'.$t->user_id)) as $group) {
+            $t = $group->first();
+            $zones->push($zoneRow($tourLabel($t), $t->garage?->name, $t->team?->name ?? $t->user?->name, $group));
+        }
+
         return [
             'campaign' => $c->summary(),
             'expected' => $expected->count(),
@@ -475,6 +509,7 @@ class CampaignController extends Controller
                 + InventoryRead::where('campaign_id', $c->id)->whereNull('vehicle_id')->distinct()->count('identifier'),
             'garages' => $garages,
             'teams' => $teams,
+            'zones' => $zones->values(),
             'recent' => $recent,
         ];
     }
@@ -627,7 +662,7 @@ class CampaignController extends Controller
         $this->service->reconcile($c);
         $open = $c->anomalies()->whereDoesntHave('resolution')->count();
         $withReserves = (bool) ($data['with_reserves'] ?? false);
-        abort_if($open && ! $withReserves, 422, "{$open} anomalie(s) restent à signaler. Signalez-les ou validez avec réserves.");
+        abort_if($open && ! $withReserves, 422, "Il reste {$open} anomalie(s) à signaler. Signalez-les ou validez avec réserves.");
         abort_if($withReserves && trim((string) ($data['reserves'] ?? '')) === '', 422, 'Décrivez les réserves.');
         $this->service->validate($c, $request->user()->id, $withReserves, $data['reserves'] ?? null);
 
@@ -643,7 +678,7 @@ class CampaignController extends Controller
         $expected = $c->expected()->with('vehicle', 'garage')->get();
         $anomalies = $c->anomalies()->with('resolution.user', 'vehicle', 'garage')->get()->keyBy('vehicle_id');
         $xlsx = new Xlsx;
-        $xlsx->sheet('Stock attendu', ['Garage', 'Type', 'Dossier', 'Plaque', 'VIN', 'Véhicule', 'Lieu DMS', 'Vu', 'Dernière lecture', 'Par', 'Garage lu', 'Lieu lu', 'Zone lue', 'Anomalie', 'Signalement', 'Référence'],
+        $xlsx->sheet('Stock attendu', ['Garage', 'Type', 'Dossier', 'Plaque', 'VIN', 'Véhicule', 'Lieu DMS', 'Compté', 'Dernière lecture', 'Par', 'Garage lu', 'Lieu lu', 'Zone lue', 'Anomalie', 'Signalement', 'Référence'],
             $expected->map(function ($e) use ($last, $anomalies) {
                 $r = $last->get($e->vehicle_id);
                 $a = $anomalies->get($e->vehicle_id);
@@ -652,13 +687,13 @@ class CampaignController extends Controller
                     $r ? 'oui' : 'non', $r?->read_at?->format('d/m/Y H:i:s'), $r?->user?->name, $r?->garage?->name, $r?->location?->name, $r?->zone?->name,
                     $a ? InventoryAnomaly::KIND_LABELS[$a->kind] : null, $a?->resolution ? InventoryAnomaly::OUTCOME_LABELS[$a->resolution->outcome] ?? $a->resolution->outcome : null, $a?->resolution?->reference];
             }));
-        $xlsx->sheet('Anomalies', ['Type d\'anomalie', 'Garage', 'Véhicule', 'Plaque', 'VIN', 'Identifiant lu', 'Signalement', 'Référence', 'Commentaire', 'Signalé par', 'Le'],
+        $xlsx->sheet('Anomalies', ['Type d\'anomalie', 'Garage', 'Véhicule', 'Plaque', 'VIN', 'Plaque ou VIN lu', 'Signalement', 'Référence', 'Commentaire', 'Signalé par', 'Le'],
             $c->anomalies()->with('resolution.user', 'vehicle', 'garage')->get()->map(fn ($a) => [
                 InventoryAnomaly::KIND_LABELS[$a->kind], $a->garage?->name, $a->vehicle?->label(), $a->vehicle?->plate, $a->vehicle?->vin, $a->identifier,
                 $a->resolution ? InventoryAnomaly::OUTCOME_LABELS[$a->resolution->outcome] ?? $a->resolution->outcome : 'À signaler',
                 $a->resolution?->reference, $a->resolution?->comment, $a->resolution?->user?->name, $a->resolution?->updated_at?->format('d/m/Y H:i'),
             ]));
-        $xlsx->sheet('Remarques', ['Date', 'Garage', 'Véhicule', 'Plaque', 'VIN', 'Identifiant lu', 'Problèmes', 'Commentaire', 'Lieu', 'Zone', 'Par', 'Photo'],
+        $xlsx->sheet('Remarques', ['Date', 'Garage', 'Véhicule', 'Plaque', 'VIN', 'Plaque ou VIN lu', 'Défauts', 'Commentaire', 'Lieu', 'Zone', 'Par', 'Photo'],
             VehicleRemark::where('campaign_id', $c->id)->with('vehicle', 'user', 'garage', 'location', 'zone')->orderBy('noted_at')->get()->map(fn ($r) => [
                 $r->noted_at?->format('d/m/Y H:i'), $r->garage?->name, $r->vehicle?->label(), $r->vehicle?->plate, $r->vehicle?->vin, $r->identifier,
                 collect($r->tags ?? [])->map(fn ($t) => VehicleRemark::TAGS[$t] ?? $t)->implode(', '), $r->text, $r->location?->name, $r->zone?->name, $r->user?->name, $r->photo_path ? 'oui' : 'non',

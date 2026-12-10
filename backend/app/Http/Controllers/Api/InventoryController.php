@@ -110,7 +110,7 @@ class InventoryController extends Controller
     {
         $inv = $this->find($id);
         abort_if($inv->status !== 'running', 422, 'Cet inventaire est terminé : vous ne pouvez plus le modifier.');
-        abort_if($inv->campaign && $inv->campaign->isLocked(), 422, 'Cet inventaire complet est validé : il ne reçoit plus de lectures.');
+        abort_if($inv->campaign && $inv->campaign->isLocked(), 422, 'Cet inventaire complet est validé : il ne peut plus être compté.');
         $data = $request->validate([
             'plates' => 'required|array|min:1|max:200',
             'plates.*.plate' => 'nullable|string|max:20|required_without:plates.*.vin',
@@ -180,7 +180,7 @@ class InventoryController extends Controller
             'file' => 'nullable|file|image|max:15360',
         ]);
         $text = trim((string) ($data['text'] ?? ''));
-        abort_if(! ($data['tags'] ?? []) && $text === '', 422, 'Choisissez un problème ou écrivez une remarque.');
+        abort_if(! ($data['tags'] ?? []) && $text === '', 422, 'Choisissez un défaut ou écrivez une remarque.');
         $existing = VehicleRemark::where('uid', $data['uid'])->first();
         if ($existing) {
             abort_unless($existing->inventory_id === $inv->id, 422, 'Remarque déjà enregistrée ailleurs.');

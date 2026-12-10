@@ -25,7 +25,7 @@ const openCampaign = computed(() => {
 const planHint = computed(() => {
   if (!campaigns.value) return 'Chargement…'
   const o = openCampaign.value
-  if (!o) return 'Stock, équipes, validation'
+  if (!o) return 'Préparation, comptage, validation'
   const when = o.scheduled_on ? ` le ${new Date(o.scheduled_on).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}` : ''
   return `${o.name}${o.status === 'draft' ? ` prévu${when}` : ` : ${o.status_label.toLowerCase()}`}`
 })
@@ -205,11 +205,11 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
         <span class="kbd-inv" aria-hidden="true">N</span>
       </button>
 
-      <RouterLink v-if="canPlan" :to="{ path: '/inventaires', query: { nouveau: '1' } }" class="ac violet">
+      <RouterLink v-if="canPlan" :to="openCampaign ? `/inventaires/${openCampaign.id}` : { path: '/inventaires', query: { nouveau: '1' } }" class="ac violet">
         <span class="ac-n" aria-hidden="true">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="5" width="16" height="16" rx="2" /><path d="M8 3v4M16 3v4M4 10h16M9 15l2 2 4-4" /></svg>
         </span>
-        <span class="ac-txt"><span class="ac-t">Planifier un inventaire</span><span class="ac-x">{{ planHint }}</span></span>
+        <span class="ac-txt"><span class="ac-t">{{ openCampaign ? 'Inventaire complet' : 'Planifier un inventaire complet' }}</span><span class="ac-x">{{ planHint }}</span></span>
       </RouterLink>
 
       <template v-if="isManager">

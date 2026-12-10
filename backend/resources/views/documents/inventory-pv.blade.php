@@ -38,9 +38,9 @@
     <td><b>{{ $totals['expected'] }}</b>véhicules attendus</td>
     <td><b>{{ $totals['conform'] }}</b>conformes</td>
     <td><b>{{ $totals['anomalies'] }}</b>anomalies</td>
-    <td><b>{{ $totals['unresolved'] }}</b>non signalées</td>
+    <td><b>{{ $totals['unresolved'] }}</b>à signaler</td>
   </tr></table>
-  <div class="muted" style="margin-top: 2mm">{{ $totals['reads'] }} lectures, {{ $totals['seen'] }} véhicules identifiés.</div>
+  <div class="muted" style="margin-top: 2mm">{{ $totals['seen'] }} véhicules comptés ({{ $totals['reads'] }} lectures de plaque ou de VIN).</div>
 
   @if ($c->with_reserves && $c->reserves)
     <div class="reserves"><b>Réserves :</b><br>{!! nl2br(e($c->reserves)) !!}</div>
@@ -55,7 +55,7 @@
 
   <h2>Anomalies</h2>
   @if ($anomalies->isEmpty())
-    <div>Aucune anomalie : le stock compté correspond au stock attendu.</div>
+    <div>Aucune anomalie : tous les véhicules attendus ont été comptés au bon endroit.</div>
   @else
     <table class="list">
       <tr><th>Anomalie</th><th>Véhicule</th><th>Garage</th><th>Signalement</th><th>Par</th></tr>

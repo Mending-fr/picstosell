@@ -43,8 +43,8 @@ const time = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString('fr
   <div class="page">
     <div class="page-head">
       <div class="col" style="gap: 2px">
-        <h1>Inventaires du parc</h1>
-        <span class="muted" style="font-size: 13px">Faits avec l'appli mobile : vous faites le tour du parking, l'appli lit les plaques et les compare aux voitures de votre parc.</span>
+        <h1>Inventaires simples</h1>
+        <span class="muted" style="font-size: 13px">Un contrôle rapide du parc, sans préparation : vous faites le tour du parking avec l'application, elle lit les plaques et les compare aux véhicules de votre parc.</span>
       </div>
     </div>
 
@@ -53,24 +53,24 @@ const time = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString('fr
     <section v-if="places.length || can('settings.locations', 'settings.group')" class="places" aria-labelledby="pl-t">
       <div class="col" style="gap: 2px">
         <h2 id="pl-t" class="h2">Lieux</h2>
-        <span class="muted" style="font-size: 13px">L'appli demande le lieu avant chaque tour. Une voiture lue dans deux lieux est placée là où elle a été lue en dernier.</span>
+        <span class="muted" style="font-size: 13px">L'application demande le lieu avant chaque inventaire. Un véhicule vu dans deux lieux est placé là où il a été vu en dernier.</span>
       </div>
       <ul v-if="places.length" class="chips">
         <li v-for="p in places" :key="p.id" class="chip">
           <span>{{ p.name }}<span v-if="p.scope === 'group'" class="muted"> (groupe)</span><span v-if="p.zones?.length" class="muted"> · {{ p.zones.length }} zone{{ p.zones.length > 1 ? 's' : '' }}</span></span>
         </li>
       </ul>
-      <RouterLink v-if="can('settings.locations', 'settings.group')" to="/parc/lieux" class="btn btn-sm" style="align-self: flex-start">Gérer les lieux et les zones</RouterLink>
+      <RouterLink v-if="can('settings.locations', 'settings.group')" to="/parc/lieux" class="btn btn-sm" style="align-self: flex-start">Gérer les lieux et zones</RouterLink>
     </section>
 
     <div class="table-wrap">
       <table class="t">
         <thead>
-          <tr><th>Date</th><th>Lieu</th><th>Fait par</th><th class="r">Retrouvées</th><th class="r">Non vues</th><th class="r hide-s">Dans un autre lieu</th><th class="r">Hors parc</th><th class="r hide-s">Images</th></tr>
+          <tr><th>Date</th><th>Lieu</th><th>Fait par</th><th class="r">Retrouvés</th><th class="r">Non vus</th><th class="r hide-s">Dans un autre lieu</th><th class="r">Hors parc</th></tr>
         </thead>
         <tbody>
           <template v-if="!list && !error">
-            <tr v-for="i in 3" :key="i"><td colspan="8"><span class="skel" style="display: block; width: 260px; height: 14px" /></td></tr>
+            <tr v-for="i in 3" :key="i"><td colspan="7"><span class="skel" style="display: block; width: 260px; height: 14px" /></td></tr>
           </template>
           <tr v-for="inv in list ?? []" :key="inv.id" class="clickable" @click="router.push(`/parc/inventaires/${inv.id}`)">
             <td>
@@ -84,13 +84,12 @@ const time = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString('fr
             <td class="r" :style="{ color: inv.missing ? 'var(--amber-ink)' : undefined, fontWeight: inv.missing ? 600 : undefined }">{{ inv.missing }}</td>
             <td class="r soft hide-s">{{ inv.elsewhere }}</td>
             <td class="r">{{ inv.unknown }}</td>
-            <td class="r soft hide-s">{{ inv.frames }}</td>
           </tr>
         </tbody>
       </table>
       <div v-if="list && !list.length" class="empty">
-        <strong>Aucun inventaire pour l'instant</strong>
-        <span>Dans l'appli mobile, touchez « Faire l'inventaire du parc » et faites le tour du parking.</span>
+        <strong>Aucun inventaire simple pour l'instant</strong>
+        <span>Dans l'application, touchez « Inventaire simple » et faites le tour du parking.</span>
       </div>
     </div>
   </div>

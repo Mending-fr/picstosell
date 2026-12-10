@@ -29,9 +29,9 @@ watch(() => props.campaign.remarks_count, load)
 <template>
   <section class="card" aria-labelledby="rm-t">
     <div class="row between" style="gap: 10px; flex-wrap: wrap">
-      <h2 id="rm-t">État des véhicules <span class="muted" style="font-weight: 450">{{ campaign.remarks_count ?? list?.length ?? 0 }}</span></h2>
+      <h2 id="rm-t">Remarques sur les véhicules <span class="muted" style="font-weight: 450">{{ campaign.remarks_count ?? list?.length ?? 0 }}</span></h2>
       <select v-if="tags.length" v-model="tag" class="f f-sm" style="width: auto" aria-label="Filtrer par problème">
-        <option value="">Tous les problèmes</option>
+        <option value="">Tous les défauts</option>
         <option v-for="t in tags" :key="t.key" :value="t.key">{{ t.label }}</option>
       </select>
     </div>

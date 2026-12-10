@@ -79,7 +79,7 @@ const sections = computed<{ title: string; items: Item[] }[]>(() => {
     },
   ]
   if (can('inventory.simple')) fleet.push({ to: '/parc/inventaires', label: 'Inventaires simples', icon: 'scan', match: /^\/parc\/inventaires/ })
-  if (can('inventory.full.manage', 'inventory.full.declare')) fleet.push({ to: '/inventaires', label: 'Inventaire complet', icon: 'clipboard', match: /^\/inventaires/ })
+  if (can('inventory.full.manage', 'inventory.full.declare')) fleet.push({ to: '/inventaires', label: 'Inventaires complets', icon: 'clipboard', match: /^\/inventaires/ })
   if (can('settings.locations', 'settings.group')) fleet.push({ to: '/parc/lieux', label: 'Lieux et zones', icon: 'pin', match: /^\/parc\/lieux/ })
   return [
     { title: '', items: [{ to: '/', label: 'Accueil', icon: 'home', match: /^\/$/ }] },

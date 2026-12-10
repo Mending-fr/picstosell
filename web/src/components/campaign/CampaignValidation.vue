@@ -3,6 +3,7 @@
 // (OR en cours, VR chez un client, transfert…), avec référence, commentaire et pièce jointe. Tout est journalisé.
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { get, post, put, del, errorMessage } from '../../api'
+import { askConfirm } from '../../confirm'
 import { toast } from '../../session'
 import AppModal from '../AppModal.vue'
 import type { Anomaly, AnomalyKind, Campaign, CampaignTotals, VehicleType } from '../../types'
@@ -46,17 +47,17 @@ function context(a: Anomaly): string {
   const where = lr ? [lr.garage, lr.location, lr.zone].filter(Boolean).join(' · ') : ''
   switch (a.kind) {
     case 'missing':
-      return `Attendu${d.dms_location ? ` (lieu DMS : ${d.dms_location})` : ''}, jamais lu.`
+      return `Attendu${d.dms_location ? ` (lieu dans le DMS : ${d.dms_location})` : ''}, mais pas compté.`
     case 'other_site':
-      return `Lu à ${where} le ${fmt(lr?.at)} par ${lr?.user ?? '?'}.`
+      return `Compté sur un autre site : ${where}, le ${fmt(lr?.at)} par ${lr?.user ?? '?'}.`
     case 'wrong_zone':
-      return `${d.type} lu dans une zone ${(d.zone_types ?? []).join(', ')} : ${where}.`
+      return `${d.type} compté dans une zone réservée aux ${(d.zone_types ?? []).join(', ')} : ${where}.`
     case 'not_in_stock':
-      return lr ? `Lu à ${where} le ${fmt(lr.at)}, absent du stock attendu.` : 'Lu nettement, inconnu du stock.'
+      return lr ? `Compté à ${where} le ${fmt(lr.at)}, mais absent du stock attendu.` : 'Compté, mais absent du stock attendu.'
     case 'id_mismatch':
       return `VIN ${d.vin} lu avec la plaque ${d.plate} : ils ne désignent pas le même véhicule.`
     case 'uncertain':
-      return 'Lecture peu nette, à confirmer.'
+      return 'Plaque ou VIN lu peu nettement : à confirmer.'
   }
   return ''
 }
@@ -94,7 +95,7 @@ async function saveResolve() {
   }
 }
 async function clearResolve(a: Anomaly) {
-  if (!window.confirm('Retirer ce signalement ? L’anomalie redevient à signaler.')) return
+  if (!(await askConfirm({ title: 'Retirer ce signalement ?', message: "L'anomalie redevient à signaler.", confirm: 'Retirer le signalement', danger: true }))) return
   try {
     await del(`/campaigns/${props.campaign.id}/anomalies/${a.id}/resolution`)
     replace({ ...a, resolution: null })
@@ -152,7 +153,7 @@ async function saveBulk() {
   busy.value = true
   try {
     const r = await post<{ updated: number }>(`/campaigns/${props.campaign.id}/anomalies/bulk`, { ids: selected.value, outcome: bulk.outcome, reference: bulk.reference.trim() || null, comment: bulk.comment.trim() || null })
-    toast(`${r.updated} anomalie(s) signalée(s).`)
+    toast(r.updated > 1 ? `${r.updated} anomalies signalées.` : 'Anomalie signalée.')
     bulkOpen.value = false
     selected.value = []
     load()
@@ -195,7 +196,7 @@ async function acceptSuggestions() {
     for (const s of suggestions.value) {
       await put(`/campaigns/${props.campaign.id}/anomalies/${s.anomaly_id}/resolution`, { outcome: s.outcome, reference: s.reference })
     }
-    toast(`${suggestions.value.length} anomalie(s) signalée(s).`)
+    toast(suggestions.value.length > 1 ? `${suggestions.value.length} anomalies signalées.` : 'Anomalie signalée.')
     suggestions.value = null
     load()
     emit('changed')
@@ -213,8 +214,8 @@ const KIND_ICON: Record<AnomalyKind, string> = { missing: '!', other_site: '⇄'
   <div class="col" style="gap: 14px">
     <section v-if="totals" class="card">
       <div class="kpis">
-        <div><span class="big">{{ totals.expected }}</span><span class="muted">attendus</span></div>
-        <div><span class="big">{{ totals.conform }}</span><span class="muted">conformes</span></div>
+        <div><span class="big">{{ totals.expected }}</span><span class="muted">véhicules attendus</span></div>
+        <div><span class="big">{{ totals.conform }}</span><span class="muted">conformes (comptés au bon endroit)</span></div>
         <div><span class="big">{{ totals.anomalies }}</span><span class="muted">anomalies</span></div>
         <div><span class="big" :style="{ color: totals.unresolved ? 'var(--amber-ink)' : '#1e7a50' }">{{ totals.unresolved }}</span><span class="muted">à signaler</span></div>
       </div>
@@ -228,7 +229,7 @@ const KIND_ICON: Record<AnomalyKind, string> = { missing: '!', other_site: '⇄'
     <div class="row between" style="gap: 8px">
       <div class="row" style="gap: 8px">
         <select v-model="filter.state" class="f f-sm" style="width: auto" aria-label="État">
-          <option value="">Toutes</option>
+          <option value="">Toutes les anomalies</option>
           <option value="open">À signaler</option>
           <option value="resolved">Signalées</option>
         </select>
@@ -236,15 +237,24 @@ const KIND_ICON: Record<AnomalyKind, string> = { missing: '!', other_site: '⇄'
           <option value="">Tous les garages</option>
           <option v-for="g in campaign.garages" :key="g.id" :value="g.id">{{ g.name }}</option>
         </select>
-        <button v-if="campaign.status === 'validating'" type="button" class="btn btn-sm" @click="load(true)">Recalculer</button>
+        <button v-if="campaign.status === 'validating'" type="button" class="btn btn-sm" title="Tient compte des comptages reçus depuis la clôture" @click="load(true)">Actualiser les anomalies</button>
       </div>
       <div v-if="editable" class="row" style="gap: 8px">
-        <input ref="refInput" type="file" accept=".csv,.txt,text/csv" hidden @change="sendReference" />
-        <button type="button" class="btn btn-sm" @click="pickReference('repair_orders')">Importer la liste des OR en cours</button>
-        <button type="button" class="btn btn-sm" @click="pickReference('rentals')">Importer la liste des VR prêtés</button>
-        <button type="button" class="btn btn-sm btn-primary" :disabled="!selected.length || !bulkOutcomes.length" @click="openBulk">Signaler la sélection ({{ selected.length }})</button>
+        <span v-if="selected.length && !bulkOutcomes.length" class="small muted">Ces anomalies n'ont pas d'explication commune : signalez-les une par une.</span>
+        <button type="button" class="btn btn-sm btn-primary" :disabled="!selected.length || !bulkOutcomes.length" :title="selected.length ? undefined : 'Cochez des anomalies dans la liste pour les signaler ensemble'" @click="openBulk">
+          {{ selected.length ? `Signaler la sélection (${selected.length})` : 'Signaler la sélection' }}
+        </button>
       </div>
     </div>
+
+    <section v-if="editable && (totals?.by_kind.missing ?? 0) > 0" class="helper">
+      <input ref="refInput" type="file" accept=".csv,.txt,text/csv" hidden @change="sendReference" />
+      <span class="small"><strong>Gagnez du temps :</strong> importez une liste d'Eris Motors (CSV). Les véhicules manquants qui y figurent vous sont proposés avec leur signalement.</span>
+      <span class="row" style="gap: 8px; flex-wrap: nowrap">
+        <button type="button" class="btn btn-sm" @click="pickReference('repair_orders')">Importer les OR en cours</button>
+        <button type="button" class="btn btn-sm" @click="pickReference('rentals')">Importer les VR chez les clients</button>
+      </span>
+    </section>
 
     <p v-if="error" class="alert alert-error" role="alert">{{ error }} <button type="button" class="btn-link" @click="load()">Réessayer</button></p>
     <input ref="attachInput" type="file" accept="image/*,.pdf" hidden @change="sendAttachment" />
@@ -271,7 +281,7 @@ const KIND_ICON: Record<AnomalyKind, string> = { missing: '!', other_site: '⇄'
                 <RouterLink :to="`/vehicles/${a.vehicle.id}`" class="car-link">{{ a.vehicle.label }}</RouterLink> <span class="vt">{{ a.vehicle.type }}</span>
                 <br /><span class="small muted">{{ [a.vehicle.plate, a.vehicle.vin, a.vehicle.dms_dossier ? `dossier ${a.vehicle.dms_dossier}` : null].filter(Boolean).join(' · ') }}</span>
               </template>
-              <template v-else><strong>{{ a.identifier }}</strong><br /><span class="small muted">Inconnu du stock</span></template>
+              <template v-else><strong>{{ a.identifier }}</strong><br /><span class="small muted">Absent du stock attendu</span></template>
             </td>
             <td class="small" style="max-width: 320px; min-width: 220px; white-space: normal">{{ context(a) }}</td>
             <td>
@@ -287,23 +297,23 @@ const KIND_ICON: Record<AnomalyKind, string> = { missing: '!', other_site: '⇄'
               <template v-if="editable">
                 <button type="button" class="btn-link" @click="openResolve(a)">{{ a.resolution ? 'Modifier' : 'Signaler' }}</button>
                 <template v-if="a.resolution">
-                  <br /><button type="button" class="btn-link" @click="pickAttachment(a)">Joindre</button>
-                  <br /><button type="button" class="btn-link danger" @click="clearResolve(a)">Retirer</button>
+                  <br /><button type="button" class="btn-link" @click="pickAttachment(a)">Joindre un document</button>
+                  <br /><button type="button" class="btn-link danger" @click="clearResolve(a)">Retirer le signalement</button>
                 </template>
               </template>
             </td>
           </tr>
-          <tr v-if="list && !list.length"><td colspan="6" class="muted">{{ filter.kind || filter.state ? 'Aucune anomalie avec ces filtres.' : 'Aucune anomalie : le stock compté correspond au stock attendu.' }}</td></tr>
+          <tr v-if="list && !list.length"><td colspan="6" class="muted">{{ filter.kind || filter.state ? 'Aucune anomalie ne correspond à ces filtres.' : 'Aucune anomalie : tous les véhicules attendus ont été comptés au bon endroit.' }}</td></tr>
         </tbody>
       </table>
     </div>
   </div>
 
-  <AppModal v-if="editing" :title="`${editing.kind_label} · ${editing.vehicle?.label ?? editing.identifier}`" @close="editing = null">
+  <AppModal v-if="editing" :title="`${editing.resolution ? 'Modifier le signalement' : 'Signaler'} : ${editing.kind_label} · ${editing.vehicle?.label ?? editing.identifier}`" @close="editing = null">
     <div class="col" style="gap: 14px">
       <p class="small muted" style="margin: 0">{{ context(editing) }}</p>
       <fieldset class="box">
-        <legend>Que s'est-il passé ?</legend>
+        <legend>Explication</legend>
         <label v-for="o in editing.outcomes" :key="o.key" class="chk"><input v-model="form.outcome" type="radio" :value="o.key" /> {{ o.label }}</label>
       </fieldset>
       <label v-if="form.outcome === 'add_to_stock'" class="lbl" style="max-width: 260px">
@@ -321,14 +331,14 @@ const KIND_ICON: Record<AnomalyKind, string> = { missing: '!', other_site: '⇄'
     </div>
     <template #footer>
       <button type="button" class="btn" @click="editing = null">Annuler</button>
-      <button type="button" class="btn btn-primary" :disabled="busy || !form.outcome" @click="saveResolve"><span v-if="busy" class="spinner" aria-hidden="true" />Enregistrer</button>
+      <button type="button" class="btn btn-primary" :disabled="busy || !form.outcome" @click="saveResolve"><span v-if="busy" class="spinner" aria-hidden="true" />Enregistrer le signalement</button>
     </template>
   </AppModal>
 
-  <AppModal v-if="bulkOpen" :title="`Signaler ${selected.length} anomalie(s)`" @close="bulkOpen = false">
+  <AppModal v-if="bulkOpen" :title="selected.length > 1 ? `Signaler ${selected.length} anomalies ensemble` : 'Signaler 1 anomalie'" @close="bulkOpen = false">
     <div class="col" style="gap: 14px">
       <fieldset class="box">
-        <legend>Motif commun</legend>
+        <legend>Explication commune</legend>
         <label v-for="o in bulkOutcomes" :key="o.key" class="chk"><input v-model="bulk.outcome" type="radio" :value="o.key" /> {{ o.label }}</label>
       </fieldset>
       <label class="lbl" style="max-width: 320px">Référence <span class="muted" style="font-weight: 400">(facultatif)</span><input v-model="bulk.reference" class="f" maxlength="80" /></label>
@@ -336,12 +346,12 @@ const KIND_ICON: Record<AnomalyKind, string> = { missing: '!', other_site: '⇄'
     </div>
     <template #footer>
       <button type="button" class="btn" @click="bulkOpen = false">Annuler</button>
-      <button type="button" class="btn btn-primary" :disabled="busy || !bulk.outcome" @click="saveBulk">Enregistrer</button>
+      <button type="button" class="btn btn-primary" :disabled="busy || !bulk.outcome" @click="saveBulk">Enregistrer le signalement</button>
     </template>
   </AppModal>
 
   <AppModal v-if="suggestions && suggestions.length" title="Correspondances trouvées" wide @close="suggestions = null">
-    <p class="small muted" style="margin-top: 0">Ces véhicules manquants figurent dans la liste importée. Vérifiez puis appliquez.</p>
+    <p class="small muted" style="margin-top: 0">Ces véhicules manquants figurent dans la liste importée. Vérifiez, puis enregistrez les signalements proposés.</p>
     <table class="t">
       <thead><tr><th>Véhicule</th><th>Plaque / VIN</th><th>Signalement proposé</th><th>Référence</th></tr></thead>
       <tbody>
@@ -349,13 +359,23 @@ const KIND_ICON: Record<AnomalyKind, string> = { missing: '!', other_site: '⇄'
       </tbody>
     </table>
     <template #footer>
-      <button type="button" class="btn" @click="suggestions = null">Ignorer</button>
-      <button type="button" class="btn btn-primary" :disabled="busy" @click="acceptSuggestions">Appliquer {{ suggestions.length }} signalement(s)</button>
+      <button type="button" class="btn" @click="suggestions = null">Ne rien enregistrer</button>
+      <button type="button" class="btn btn-primary" :disabled="busy" @click="acceptSuggestions">{{ suggestions.length > 1 ? `Enregistrer les ${suggestions.length} signalements` : 'Enregistrer le signalement' }}</button>
     </template>
   </AppModal>
 </template>
 
 <style scoped>
+.helper {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  border: 1px dashed #d0d0d0;
+  border-radius: 10px;
+}
 .kpis {
   display: flex;
   gap: 32px;

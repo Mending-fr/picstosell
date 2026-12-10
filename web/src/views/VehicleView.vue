@@ -867,7 +867,7 @@ onBeforeRouteLeave(() => {
           </section>
 
           <section v-if="v?.remarks?.length" class="card" aria-labelledby="rm-t">
-            <h2 id="rm-t">État noté en inventaire</h2>
+            <h2 id="rm-t">Remarques notées en inventaire</h2>
             <RemarkList :remarks="v.remarks" show-campaign />
           </section>
 

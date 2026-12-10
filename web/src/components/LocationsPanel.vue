@@ -6,6 +6,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { del, get, patch, post, errorMessage } from '../api'
 import { can, session, toast } from '../session'
+import { askConfirm } from '../confirm'
 import { TYPE_LABEL } from '../team'
 import type { InventoryLocation, InventoryZone, VehicleType } from '../types'
 
@@ -37,7 +38,7 @@ async function addPlace() {
     const p = await post<InventoryLocation>('/inventory-locations', { name, scope: newScope.value })
     places.value = [...(places.value ?? []), p]
     newName.value = ''
-    toast('Lieu ajouté.')
+    toast('Lieu créé.')
   } catch (e) {
     toast(errorMessage(e), 'error')
   } finally {
@@ -54,7 +55,7 @@ async function renamePlace(p: InventoryLocation) {
   }
 }
 async function removePlace(p: InventoryLocation) {
-  if (!window.confirm(`Supprimer le lieu « ${p.name} » et ses zones ? Les inventaires déjà faits sont conservés.`)) return
+  if (!(await askConfirm({ title: 'Supprimer ce lieu ?', subjects: [p.name], message: 'Ses zones sont supprimées avec lui. Les inventaires déjà faits sont conservés.', confirm: 'Supprimer le lieu', danger: true }))) return
   try {
     await del(`/inventory-locations/${p.id}`)
     places.value = (places.value ?? []).filter((x) => x.id !== p.id)
@@ -111,7 +112,7 @@ function zoneHint(p: InventoryLocation, z: InventoryZone): string {
   return p.vehicle_types?.length ? `comme le lieu (${p.vehicle_types.join(', ')})` : 'tous les types'
 }
 async function removeZone(p: InventoryLocation, z: InventoryZone) {
-  if (!window.confirm(`Supprimer la zone « ${z.name} » ?`)) return
+  if (!(await askConfirm({ title: 'Supprimer cette zone ?', subjects: [`${p.name} · ${z.name}`], message: 'Les inventaires déjà faits sont conservés.', confirm: 'Supprimer la zone', danger: true }))) return
   try {
     await del(`/inventory-locations/${p.id}/zones/${z.id}`)
     p.zones = (p.zones ?? []).filter((x) => x.id !== z.id)
@@ -168,7 +169,7 @@ async function removeZone(p: InventoryLocation, z: InventoryZone) {
       <p v-else class="small muted" style="margin: 0">Aucune zone : le lieu se compte d'un seul tenant.</p>
       <form v-if="editable(p)" class="row" style="gap: 8px" @submit.prevent="addZone(p)">
         <input v-model="zoneName[p.id]" class="f f-sm" style="max-width: 240px" maxlength="60" placeholder="Nouvelle zone, par exemple Rangée VN" :aria-label="`Nouvelle zone dans ${p.name}`" />
-        <button type="submit" class="btn btn-sm" :disabled="!(zoneName[p.id] ?? '').trim()">Ajouter la zone</button>
+        <button type="submit" class="btn btn-sm" :disabled="!(zoneName[p.id] ?? '').trim()">Créer la zone</button>
       </form>
     </section>
 
@@ -178,7 +179,7 @@ async function removeZone(p: InventoryLocation, z: InventoryZone) {
         <option value="garage">Ce garage</option>
         <option value="group">Tout le groupe</option>
       </select>
-      <button type="submit" class="btn btn-primary" :disabled="busy || !newName.trim()">Ajouter le lieu</button>
+      <button type="submit" class="btn btn-primary" :disabled="busy || !newName.trim()">Créer le lieu</button>
     </form>
   </div>
 </template>

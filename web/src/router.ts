@@ -42,7 +42,7 @@ const router = createRouter({
     { path: '/site', component: () => import('./views/SiteView.vue'), meta: { layout: 'garage', role: 'manager', title: 'Mon site' } },
     { path: '/settings', component: () => import('./views/SettingsView.vue'), meta: { layout: 'garage', perm: ['settings.users'], title: 'Réglages' }, beforeEnter: (to) => (to.query.onglet === 'lieux' ? '/parc/lieux' : true) },
     { path: '/groupe', component: () => import('./views/GroupView.vue'), meta: { layout: 'garage', perm: ['settings.group'], title: 'Groupe' } },
-    { path: '/inventaires', component: () => import('./views/CampaignsView.vue'), meta: { layout: 'garage', perm: ['inventory.full.manage', 'inventory.full.declare'], title: 'Inventaire complet' } },
+    { path: '/inventaires', component: () => import('./views/CampaignsView.vue'), meta: { layout: 'garage', perm: ['inventory.full.manage', 'inventory.full.declare'], title: 'Inventaires complets' } },
     { path: '/inventaires/:id(\\d+)', component: () => import('./views/CampaignView.vue'), meta: { layout: 'garage', perm: ['inventory.full.manage', 'inventory.full.declare'], title: 'Inventaire complet' } },
     { path: '/mending/groups', component: () => import('./views/mending/GroupsView.vue'), meta: { layout: 'mending', role: 'super', title: 'Groupes' } },
     { path: '/mending', component: () => import('./views/mending/OverviewView.vue'), meta: { layout: 'mending', role: 'super', title: 'Espace Mending' } },

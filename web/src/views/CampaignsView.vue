@@ -59,7 +59,7 @@ async function create() {
   busy.value = true
   try {
     const c = await post<Campaign>('/campaigns', { name: form.name.trim(), scheduled_on: form.scheduled_on || null, garage_ids: form.garage_ids })
-    toast('Inventaire créé.')
+    toast('Inventaire créé. Préparez-le, puis ouvrez le comptage.')
     router.push(`/inventaires/${c.id}`)
   } catch (e) {
     if (e instanceof ApiError && e.status === 422 && Object.keys(e.errors).length) for (const [k, m] of Object.entries(e.errors)) errors.value[k.split('.')[0]] = m[0]
@@ -73,43 +73,42 @@ async function create() {
 <template>
   <div class="page">
     <div class="page-head">
-      <h1>Inventaire complet</h1>
-      <button v-if="can('inventory.full.manage')" type="button" class="btn btn-primary" @click="openCreate">Nouvel inventaire</button>
+      <h1>Inventaires complets</h1>
+      <button v-if="can('inventory.full.manage')" type="button" class="btn btn-primary" @click="openCreate">Créer un inventaire</button>
     </div>
     <p class="muted" style="margin-top: 0">
-      Préparez l'inventaire (stock du DMS, équipes et zones), suivez le comptage en direct, puis validez : chaque anomalie est signalée par un responsable avant le PV.
+      Un inventaire complet se fait en trois étapes : la préparation (stock attendu, zones et équipes), le comptage par les équipes dans l'application, puis la validation des anomalies et le procès-verbal.
     </p>
     <p v-if="error" class="alert alert-error" role="alert">{{ error }} <button type="button" class="btn-link" @click="load">Réessayer</button></p>
 
     <div class="table-wrap">
       <table class="t">
         <thead>
-          <tr><th>Inventaire</th><th>Garages</th><th>Prévu le</th><th class="r">Attendus</th><th class="r">Lectures</th><th class="r">Anomalies</th><th>État</th></tr>
+          <tr><th>Inventaire</th><th>Étape</th><th>Garages</th><th>Date prévue</th><th class="r">Véhicules attendus</th><th class="r">Anomalies</th></tr>
         </thead>
         <tbody>
-          <tr v-if="!list && !error"><td colspan="7"><span class="skel" style="display: block; width: 240px; height: 14px" /></td></tr>
+          <tr v-if="!list && !error"><td colspan="6"><span class="skel" style="display: block; width: 240px; height: 14px" /></td></tr>
           <tr v-for="c in list ?? []" :key="c.id" class="clickable" @click="router.push(`/inventaires/${c.id}`)">
             <td><RouterLink :to="`/inventaires/${c.id}`" class="car-link" @click.stop>{{ c.name }}</RouterLink></td>
+            <td><span class="cpill" :class="PILL[c.status]">{{ c.status_label }}</span><span v-if="c.with_reserves" class="small muted"> avec réserves</span></td>
             <td class="soft">{{ c.garages.map((g) => g.name).join(', ') }}</td>
             <td class="soft">{{ day(c.scheduled_on) }}</td>
-            <td class="r">{{ c.expected_count }}</td>
-            <td class="r">{{ c.reads_count }}</td>
+            <td class="r">{{ c.expected_count || '–' }}</td>
             <td class="r">
-              {{ c.anomalies_count || '–' }}
+              {{ c.status === 'draft' || c.status === 'counting' ? '–' : c.anomalies_count }}
               <span v-if="c.unresolved_count" class="small" style="color: var(--amber-ink)"> ({{ c.unresolved_count }} à signaler)</span>
             </td>
-            <td><span class="cpill" :class="PILL[c.status]">{{ c.status_label }}</span><span v-if="c.with_reserves" class="small muted"> avec réserves</span></td>
           </tr>
-          <tr v-if="list && !list.length"><td colspan="7" class="muted">Aucun inventaire complet pour l'instant.</td></tr>
+          <tr v-if="list && !list.length"><td colspan="6" class="muted">Aucun inventaire complet pour l'instant.<template v-if="can('inventory.full.manage')"> Créez le premier avec le bouton « Créer un inventaire ».</template></td></tr>
         </tbody>
       </table>
     </div>
   </div>
 
-  <AppModal v-if="creating" title="Nouvel inventaire complet" @close="creating = false">
+  <AppModal v-if="creating" title="Créer un inventaire complet" @close="creating = false">
     <form id="new-c" class="col" style="gap: 14px" @submit.prevent="create">
       <label class="lbl">
-        Nom
+        Nom de l'inventaire
         <input v-model="form.name" class="f" maxlength="120" :aria-invalid="!!errors.name" />
         <span v-if="errors.name" class="err">{{ errors.name }}</span>
       </label>
@@ -118,18 +117,18 @@ async function create() {
         <input v-model="form.scheduled_on" class="f" type="date" />
       </label>
       <fieldset v-if="sameGroup.length > 1" class="box">
-        <legend>Garages compris dans l'inventaire</legend>
+        <legend>Garages à inventorier</legend>
         <label v-for="g in sameGroup" :key="g.id" class="chk">
           <input v-model="form.garage_ids" type="checkbox" :value="g.id" :disabled="g.id === currentId" />
           {{ g.name }}<span v-if="g.id === currentId" class="small muted"> (garage courant)</span>
         </label>
-        <span class="small muted">Les véhicules lus sur un autre site que le leur sont repérés automatiquement.</span>
+        <span class="small muted">Un véhicule compté dans un autre garage que le sien est repéré automatiquement.</span>
         <span v-if="errors.garage_ids" class="err">{{ errors.garage_ids }}</span>
       </fieldset>
     </form>
     <template #footer>
       <button type="button" class="btn" @click="creating = false">Annuler</button>
-      <button type="submit" form="new-c" class="btn btn-primary" :disabled="busy"><span v-if="busy" class="spinner" aria-hidden="true" />Créer</button>
+      <button type="submit" form="new-c" class="btn btn-primary" :disabled="busy"><span v-if="busy" class="spinner" aria-hidden="true" />Créer l'inventaire</button>
     </template>
   </AppModal>
 </template>

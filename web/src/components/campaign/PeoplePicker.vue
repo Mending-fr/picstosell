@@ -45,7 +45,7 @@ async function grant(p: Person) {
     message: `${p.name} n'a pas encore accès à ce garage. En lui donnant l'accès :`,
     points: [
       `cette personne pourra compter à ${names} dans cet inventaire et les suivants ;`,
-      'elle verra le stock de ce garage dans l\'appli et sur le web ;',
+      'elle verra le stock de ce garage dans l\'application et sur le web ;',
       'l\'accès se retire ensuite dans la page Groupe.',
     ],
     confirm: "Donner l'accès",
@@ -112,7 +112,7 @@ async function copyLink(link: string) {
   <div class="col" style="gap: 8px">
     <p v-if="!people" class="small muted" style="margin: 0">Chargement…</p>
     <p v-else-if="!people.length" class="small muted" style="margin: 0">
-      Personne ne peut encore compter dans ces garages : créez une personne ci-dessous, ou donnez le droit « Compter dans un inventaire complet » dans Réglages, Équipe et droits.
+      Personne ne peut encore compter dans ces garages. Créez une personne ci-dessous, ou donnez le droit « Compter dans un inventaire complet » dans Réglages, Équipe et droits.
     </p>
     <div v-if="people?.length" class="people">
       <label v-for="p in sorted" :key="p.id" class="person" :class="{ on: model.includes(p.id), off: missing(p).length }">
@@ -154,11 +154,11 @@ async function copyLink(link: string) {
       <span v-if="form.error" class="err">{{ form.error }}</span>
       <span class="small muted">Le compte est créé tout de suite. La personne choisit son mot de passe avec le lien d'activation (envoyé par e-mail si vous en indiquez un).</span>
       <div class="row" style="gap: 8px">
-        <button type="button" class="btn btn-sm btn-primary" :disabled="form.busy" @click="create"><span v-if="form.busy" class="spinner" aria-hidden="true" />Créer et ajouter</button>
+        <button type="button" class="btn btn-sm btn-primary" :disabled="form.busy" @click="create"><span v-if="form.busy" class="spinner" aria-hidden="true" />Créer la personne et l'ajouter</button>
         <button type="button" class="btn btn-sm" @click="form.open = false">Annuler</button>
       </div>
     </div>
-    <button v-else-if="people" type="button" class="btn-link" style="align-self: flex-start" @click="start">+ Créer une personne</button>
+    <button v-else-if="people" type="button" class="btn-link" style="align-self: flex-start" @click="start">Créer une personne</button>
     <div v-for="cr in created" :key="cr.link" class="alert alert-info small" style="padding: 8px 12px; margin: 0">
       Compte de <strong>{{ cr.name }}</strong> créé{{ cr.emailed ? ', lien envoyé par e-mail' : '' }}. Lien d'activation à lui transmettre :
       <button type="button" class="btn-link" style="min-height: 0" @click="copyLink(cr.link)">Copier le lien</button>
