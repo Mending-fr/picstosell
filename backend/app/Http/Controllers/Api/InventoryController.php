@@ -14,6 +14,7 @@ use App\Services\Vehicle\Vin;
 use App\Support\Activity;
 use App\Services\Imaging;
 use App\Services\Vehicle\InventoryMatcher;
+use App\Models\VehicleRemark;
 use App\Services\Vehicle\PlateReader;
 use App\Services\Vehicle\Sightings;
 use Illuminate\Support\Carbon;
@@ -155,6 +156,60 @@ class InventoryController extends Controller
         }
 
         return $inv->summary() + ['rejected' => $rejected];
+    }
+
+    /**
+     * Remarque sur l'état d'un véhicule lu pendant ce tour (pare-brise cassé, pneu crevé…), avec une photo facultative.
+     * Envoyée par le téléphone, éventuellement plus tard (réseau coupé) : `uid` évite les doublons.
+     */
+    public function remark(Request $request, int $id)
+    {
+        $inv = $this->find($id);
+        abort_if($inv->campaign && $inv->campaign->isLocked(), 422, 'Cet inventaire complet est validé : il ne reçoit plus de remarques.');
+        // Envoi avec photo (formulaire) : les choix arrivent séparés par des virgules.
+        if (is_string($request->input('tags'))) {
+            $request->merge(['tags' => array_values(array_filter(explode(',', $request->input('tags'))))]);
+        }
+        $data = $request->validate([
+            'uid' => 'required|string|max:64',
+            'identifier' => 'required|string|max:20',
+            'tags' => 'nullable|array|max:10',
+            'tags.*' => ['string', Rule::in(array_keys(VehicleRemark::TAGS))],
+            'text' => 'nullable|string|max:1000',
+            'at' => 'nullable|date',
+            'file' => 'nullable|file|image|max:15360',
+        ]);
+        $text = trim((string) ($data['text'] ?? ''));
+        abort_if(! ($data['tags'] ?? []) && $text === '', 422, 'Choisissez un problème ou écrivez une remarque.');
+        $existing = VehicleRemark::where('uid', $data['uid'])->first();
+        if ($existing) {
+            abort_unless($existing->inventory_id === $inv->id, 422, 'Remarque déjà enregistrée ailleurs.');
+
+            return response()->json($existing->load('vehicle', 'user', 'garage', 'location', 'zone', 'campaign')->toApi());
+        }
+        $raw = strtoupper(trim($data['identifier']));
+        $vin = Vin::normalize($raw);
+        $plate = $vin ? null : PlateReader::normalize($raw);
+        $identifier = $vin ?? $plate ?? $raw;
+        // Véhicule : celui rapproché de cette lecture sur le tour, sinon une voiture connue avec ce numéro.
+        $vehicleId = $inv->plates()->where('plate', $identifier)->whereNotNull('vehicle_id')->value('vehicle_id')
+            ?? $inv->candidateVehicles()->first(fn ($v) => ($plate && $v->plate === $plate) || ($vin && $v->vin === $vin))?->id;
+        $path = null;
+        if ($request->hasFile('file')) {
+            $img = Imaging::fit(Imaging::load($request->file('file')->get()), 1600);
+            $path = "garages/{$inv->garage_id}/remarks/".Str::uuid().'.jpg';
+            Media::put($path, Imaging::jpeg($img, 80));
+        }
+        $tags = array_values(array_intersect(array_keys(VehicleRemark::TAGS), $data['tags'] ?? []));
+        $r = VehicleRemark::create([
+            'uid' => $data['uid'], 'garage_id' => $inv->garage_id, 'vehicle_id' => $vehicleId, 'inventory_id' => $inv->id,
+            'campaign_id' => $inv->campaign_id, 'location_id' => $inv->location_id, 'zone_id' => $inv->zone_id, 'user_id' => $request->user()->id,
+            'identifier' => $identifier, 'tags' => $tags ?: null, 'text' => $text !== '' ? $text : null, 'photo_path' => $path,
+            'noted_at' => isset($data['at']) ? Carbon::parse($data['at'])->min(now()) : now(),
+        ]);
+        Activity::log('inventory.remark', $inv, ['identifier' => $identifier, 'remark' => $r->summary()]);
+
+        return response()->json($r->load('vehicle', 'user', 'garage', 'location', 'zone', 'campaign')->toApi(), 201);
     }
 
     public function finish(int $id)

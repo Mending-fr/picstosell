@@ -470,4 +470,47 @@ class FullInventoryTest extends TestCase
         $this->postJson("/api/v1/campaigns/{$c}/teams", ['name' => 'Ifs', 'member_ids' => [$this->counterB->id], 'assignments' => [['garage_id' => $this->ifs->id]]], $this->h($this->ifs))->assertCreated();
         $this->assertTrue(ActivityLog::where('action', 'user.access_updated')->exists());
     }
+    public function test_remarque_sur_un_vehicule_pendant_le_comptage(): void
+    {
+        Storage::fake('local');
+        $this->setUpGroup();
+        Sanctum::actingAs($this->groupAdmin);
+        $this->patchJson('/api/v1/group', ['inventory_full' => true, 'vehicle_types' => ['VN', 'VO']], $this->h($this->ifs))->assertOk();
+        Sanctum::actingAs($this->manager);
+        $c = $this->postJson('/api/v1/campaigns', ['name' => 'Remarques', 'garage_ids' => [$this->ifs->id]], $this->h($this->ifs))->assertCreated()->json('id');
+        $car = Vehicle::create(['garage_id' => $this->ifs->id, 'plate' => 'AB-123-CD', 'make' => 'Audi', 'model' => 'A3', 'type' => 'VO', 'status' => 'stock']);
+        $this->postJson("/api/v1/campaigns/{$c}/teams", ['name' => 'Ifs', 'member_ids' => [$this->counterA->id], 'assignments' => [['garage_id' => $this->ifs->id]]], $this->h($this->ifs))->assertCreated();
+        $this->postJson("/api/v1/campaigns/{$c}/start", [], $this->h($this->ifs))->assertOk();
+
+        Sanctum::actingAs($this->counterA);
+        $tour = $this->postJson('/api/v1/inventories', ['campaign_id' => $c], $this->h($this->ifs))->assertCreated()->json('id');
+        $this->postJson("/api/v1/inventories/{$tour}/reads", ['plates' => [['plate' => 'AB-123-CD', 'seen' => 3]]], $this->h($this->ifs))->assertOk();
+
+        // Rien de choisi ni d'écrit : refusé. Choix inconnu : refusé.
+        $this->post("/api/v1/inventories/{$tour}/remarks", ['uid' => 'r0', 'identifier' => 'AB-123-CD'], $this->h($this->ifs) + ['Accept' => 'application/json'])->assertStatus(422);
+        $this->post("/api/v1/inventories/{$tour}/remarks", ['uid' => 'r0', 'identifier' => 'AB-123-CD', 'tags' => ['rayure']], $this->h($this->ifs) + ['Accept' => 'application/json'])->assertStatus(422);
+        // Pare-brise cassé et pneu crevé, avec une photo : rattaché à la voiture lue.
+        $r = $this->post("/api/v1/inventories/{$tour}/remarks", [
+            'uid' => 'r1', 'identifier' => 'ab123cd', 'tags' => ['windshield', 'tire'], 'text' => 'Impact côté conducteur',
+            'file' => UploadedFile::fake()->image('p.jpg', 800, 600),
+        ], $this->h($this->ifs) + ['Accept' => 'application/json'])->assertCreated();
+        $this->assertSame($car->id, $r->json('vehicle.id'));
+        $this->assertSame(['Pare-brise cassé', 'Pneu crevé'], array_column($r->json('tags'), 'label'));
+        $this->assertNotNull($r->json('photo_url'));
+        // Même envoi répété (réseau coupé) : pas de doublon.
+        $this->post("/api/v1/inventories/{$tour}/remarks", ['uid' => 'r1', 'identifier' => 'AB-123-CD', 'tags' => ['tire']], $this->h($this->ifs) + ['Accept' => 'application/json'])->assertOk();
+        // Véhicule inconnu : la remarque est gardée avec le numéro lu.
+        $this->post("/api/v1/inventories/{$tour}/remarks", ['uid' => 'r2', 'identifier' => 'ZZ-999-ZZ', 'text' => 'Clés dans le véhicule'], $this->h($this->ifs) + ['Accept' => 'application/json'])
+            ->assertCreated()->assertJsonPath('vehicle', null)->assertJsonPath('identifier', 'ZZ-999-ZZ');
+        $this->assertCount(2, $this->getJson("/api/v1/inventories/{$tour}", $this->h($this->ifs))->json('remarks'));
+
+        // Le responsable les retrouve dans l'inventaire, filtrables, et sur la fiche du véhicule.
+        Sanctum::actingAs($this->manager);
+        $this->assertCount(2, $this->getJson("/api/v1/campaigns/{$c}/remarks", $this->h($this->ifs))->assertOk()->json('data'));
+        $this->assertCount(1, $this->getJson("/api/v1/campaigns/{$c}/remarks?tag=windshield", $this->h($this->ifs))->json('data'));
+        $this->assertSame(2, $this->getJson("/api/v1/campaigns/{$c}", $this->h($this->ifs))->json('remarks_count'));
+        $v = $this->getJson("/api/v1/vehicles/{$car->id}", $this->h($this->ifs))->assertOk();
+        $this->assertSame('Impact côté conducteur', $v->json('remarks.0.text'));
+        $this->get("/api/v1/campaigns/{$c}/export", $this->h($this->ifs))->assertOk();
+    }
 }

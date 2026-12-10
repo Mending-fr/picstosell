@@ -119,6 +119,7 @@ class InventoryCampaign extends Model
             'teams_count' => $this->teams()->count(),
             'reads_count' => $this->reads()->count(),
             'anomalies_count' => $this->anomalies()->count(),
+            'remarks_count' => VehicleRemark::where('campaign_id', $this->id)->count(),
             'unresolved_count' => $this->anomalies()->whereDoesntHave('resolution')->count(),
             'counting_started_at' => $this->counting_started_at?->toIso8601String(),
             'counting_closed_at' => $this->counting_closed_at?->toIso8601String(),

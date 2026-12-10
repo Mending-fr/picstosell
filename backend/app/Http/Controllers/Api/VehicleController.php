@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Models\ActivityLog;
 use App\Models\InventoryRead;
 use App\Models\Vehicle;
+use App\Models\VehicleRemark;
 use App\Services\Vehicle\Vin;
 use App\Support\Activity;
 use App\Services\Vehicle\Emissions;
@@ -175,7 +176,13 @@ class VehicleController extends Controller
         // Dernière position connue sur le parking, notée pendant un inventaire.
         $seen = Sightings::all($v->garage_id, $v->id)->last();
 
-        return $v->toApi(true) + ['last_seen' => $seen ? ['at' => $seen->at->toIso8601String(), 'lat' => $seen->lat, 'lng' => $seen->lng, 'location' => $seen->location] : null];
+        $remarks = VehicleRemark::where('vehicle_id', $v->id)->with('vehicle', 'user', 'garage', 'location', 'zone', 'campaign')->orderByDesc('noted_at')->limit(30)->get();
+
+        return $v->toApi(true) + [
+            'last_seen' => $seen ? ['at' => $seen->at->toIso8601String(), 'lat' => $seen->lat, 'lng' => $seen->lng, 'location' => $seen->location] : null,
+            // État noté pendant les inventaires (pare-brise cassé, pneu crevé…), le plus récent d'abord.
+            'remarks' => $remarks->map->toApi()->values(),
+        ];
     }
 
     public function update(Request $request, int $id)

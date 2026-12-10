@@ -173,6 +173,7 @@ class Inventory extends Model
         $latest = Sightings::latest($this->garage_id);
         $elsewhere = $this->elsewhere($latest);
         $placeTypes = InventoryLocation::typesAt($this->location, $this->zone);
+        $remarks = VehicleRemark::where('inventory_id', $this->id)->with('vehicle', 'user', 'garage', 'location', 'zone')->orderByDesc('noted_at')->get();
         $where = fn (object $s) => ['location' => $s->location, 'at' => $s->at->toIso8601String(), 'inventory_id' => $s->inventory_id];
         $car = fn (Vehicle $v) => ['id' => $v->id, 'plate' => $v->plate, 'vin' => $v->vin, 'type' => $v->type, 'label' => trim($v->label().' '.($v->version ?? '')), 'status' => $v->status, 'cover_url' => Media::url($v->coverPath()), 'missed_before' => in_array($v->id, $missedBefore, true)];
         $plate = function (InventoryPlate $p) use ($car, $elsewhere, $where, $placeTypes) {
@@ -207,6 +208,7 @@ class Inventory extends Model
             // Pas vues pendant ce tour, mais leur dernière lecture vient d'un autre lieu.
             'elsewhere_list' => $notSeen->filter(fn ($v) => $elsewhere->has($v->id))->map(fn ($v) => $car($v) + ['last_seen' => $where($elsewhere->get($v->id))])->values(),
             'dismissed_list' => $plates->where('dismissed', true)->map($plate)->values(),
+            'remarks' => $remarks->map->toApi()->values(),
         ];
     }
 }

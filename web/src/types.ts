@@ -153,6 +153,8 @@ export interface Render {
 }
 
 export interface Vehicle {
+  /** État noté pendant les inventaires (pare-brise cassé, pneu crevé…), le plus récent d'abord (fiche détaillée). */
+  remarks?: VehicleRemark[]
   id: number
   plate: string | null
   vin: string | null
@@ -540,6 +542,8 @@ export interface InventorySummary {
   elsewhere: number
 }
 export interface Inventory extends InventorySummary {
+  /** Remarques sur l'état des véhicules notées pendant ce tour. */
+  remarks?: VehicleRemark[]
   found_list: InventoryPlate[]
   unknown_list: InventoryPlate[]
   missing_list: InventoryCar[]
@@ -604,6 +608,7 @@ export interface CampaignSummary {
   teams_count: number
   reads_count: number
   anomalies_count: number
+  remarks_count?: number
   unresolved_count: number
   counting_started_at: string | null
   counting_closed_at: string | null
@@ -693,4 +698,23 @@ export interface CampaignProgress {
   garages: { id: number; name: string; expected: number; seen: number; seen_elsewhere: number; by_type: Record<string, { expected: number; seen: number }> }[]
   teams: { id: number; name: string; members: string[]; reads: number; last_read_at: string | null; running: boolean }[]
   recent: CampaignRead[]
+}
+
+/** Remarque sur l'état d'un véhicule, notée pendant un inventaire. */
+export interface VehicleRemark {
+  id: number
+  identifier: string
+  vehicle: { id: number; plate: string | null; vin: string | null; type: VehicleType | null; label: string } | null
+  tags: { key: string; label: string }[]
+  text: string | null
+  photo_url: string | null
+  user: string | null
+  garage_id: number
+  garage: string | null
+  location: string | null
+  zone: string | null
+  inventory_id: number | null
+  campaign_id: number | null
+  campaign?: string | null
+  noted_at: string
 }

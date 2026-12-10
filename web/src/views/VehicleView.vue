@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onThousandsInput } from '../inputs'
+import RemarkList from '../components/RemarkList.vue'
 import PriceHelper from '../components/PriceHelper.vue'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
@@ -863,6 +864,11 @@ onBeforeRouteLeave(() => {
                 </label>
               </div>
             </template>
+          </section>
+
+          <section v-if="v?.remarks?.length" class="card" aria-labelledby="rm-t">
+            <h2 id="rm-t">État noté en inventaire</h2>
+            <RemarkList :remarks="v.remarks" show-campaign />
           </section>
 
           <section class="card" aria-labelledby="dc-t">

@@ -9,6 +9,7 @@ import ActivityLog from '../components/ActivityLog.vue'
 import CampaignPrep from '../components/campaign/CampaignPrep.vue'
 import CampaignProgress from '../components/campaign/CampaignProgress.vue'
 import CampaignValidation from '../components/campaign/CampaignValidation.vue'
+import CampaignRemarks from '../components/campaign/CampaignRemarks.vue'
 import type { Campaign, CampaignStatus } from '../types'
 
 const route = useRoute()
@@ -171,6 +172,7 @@ async function exp(kind: 'export' | 'pv') {
       <CampaignPrep v-if="tab === 'prep'" :campaign="c" :can-manage="canManage" @changed="load()" />
       <CampaignProgress v-else-if="tab === 'count'" :campaign="c" />
       <CampaignValidation v-else-if="tab === 'validation'" :key="c.status" :campaign="c" :can-declare="canDeclare" @changed="load()" />
+      <CampaignRemarks v-if="(tab === 'count' || tab === 'validation') && c.remarks_count" :campaign="c" style="margin-top: 14px" />
       <section v-else-if="tab === 'log'" class="card"><ActivityLog subject-type="InventoryCampaign" :subject-id="c.id" /></section>
     </template>
 

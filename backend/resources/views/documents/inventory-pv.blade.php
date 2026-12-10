@@ -78,6 +78,22 @@
     </table>
   @endif
 
+  @if ($remarks->isNotEmpty())
+    <h2>Remarques sur l'état des véhicules</h2>
+    <table class="list">
+      <tr><th>Véhicule</th><th>Garage</th><th>Remarque</th><th>Par</th><th>Le</th></tr>
+      @foreach ($remarks as $r)
+        <tr>
+          <td>{{ $r->vehicle ? $r->vehicle->label() : $r->identifier }}@if ($r->vehicle)<br><span class="muted">{{ $r->vehicle->plate }} {{ $r->vehicle->vin }}</span>@endif</td>
+          <td>{{ $r->garage?->name }}</td>
+          <td>{{ $r->summary() }}@if ($r->photo_path) <span class="muted">(photo)</span>@endif</td>
+          <td>{{ $r->user?->name }}</td>
+          <td>{{ $r->noted_at?->format('d/m/Y H:i') }}</td>
+        </tr>
+      @endforeach
+    </table>
+  @endif
+
   <table class="sign"><tr>
     <td>Le responsable de l'inventaire<br><span class="muted">{{ $c->validator?->name }}</span></td>
     <td>La direction</td>

@@ -7,6 +7,7 @@ import { isManager, toast, refreshSidebar } from '../session'
 import { openAdd } from '../modals'
 import ImageViewer from '../components/ImageViewer.vue'
 import InventoryMap from '../components/InventoryMap.vue'
+import RemarkList from '../components/RemarkList.vue'
 import type { Inventory, InventoryCar, InventoryPlate } from '../types'
 
 const route = useRoute()
@@ -115,6 +116,12 @@ async function link(p: InventoryPlate, vehicleId: string) {
         <h2 id="map-t">Sur le parking</h2>
         <span class="muted small">Chaque point est une voiture lue pendant le tour, là où elle a été vue. Survolez un point pour voir la voiture.</span>
         <InventoryMap :found="inv.found_list" :unknown="inv.unknown_list" @open="openPoint" />
+      </section>
+
+      <section v-if="inv.remarks?.length" class="col" style="gap: 8px" aria-labelledby="rm-t">
+        <h2 id="rm-t">État des véhicules</h2>
+        <span class="muted small">Défauts notés pendant le tour (pare-brise, pneu, carrosserie...).</span>
+        <RemarkList :remarks="inv.remarks" show-vehicle />
       </section>
 
       <section class="col" style="gap: 8px" aria-labelledby="mi-t">

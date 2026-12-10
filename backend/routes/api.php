@@ -93,6 +93,7 @@ Route::prefix('v1')->group(function () {
             Route::get('inventories/{id}', [InventoryController::class, 'show'])->whereNumber('id');
             Route::post('inventories/{id}/frames', [InventoryController::class, 'frame'])->whereNumber('id')->middleware('throttle:240,1');
             Route::post('inventories/{id}/reads', [InventoryController::class, 'reads'])->whereNumber('id')->middleware('throttle:240,1');
+            Route::post('inventories/{id}/remarks', [InventoryController::class, 'remark'])->whereNumber('id')->middleware('throttle:120,1');
             Route::post('inventories/{id}/finish', [InventoryController::class, 'finish'])->whereNumber('id');
             Route::patch('inventories/{id}/plates/{plateId}', [InventoryController::class, 'plate'])->whereNumber(['id', 'plateId']);
             Route::get('vehicles/{id}/timeline', [VehicleController::class, 'timeline'])->whereNumber('id');
@@ -109,6 +110,7 @@ Route::prefix('v1')->group(function () {
                 Route::get('campaigns', [CampaignController::class, 'index']);
                 Route::get('campaigns/{id}', [CampaignController::class, 'show'])->whereNumber('id');
                 Route::get('campaigns/{id}/anomalies', [CampaignController::class, 'anomalies'])->whereNumber('id');
+                Route::get('campaigns/{id}/remarks', [CampaignController::class, 'remarks'])->whereNumber('id');
                 Route::put('campaigns/{id}/anomalies/{anomalyId}/resolution', [CampaignController::class, 'resolve'])->whereNumber(['id', 'anomalyId']);
                 Route::delete('campaigns/{id}/anomalies/{anomalyId}/resolution', [CampaignController::class, 'unresolve'])->whereNumber(['id', 'anomalyId']);
                 Route::post('campaigns/{id}/anomalies/bulk', [CampaignController::class, 'bulk'])->whereNumber('id');

@@ -12,6 +12,7 @@ use App\Models\InventoryReferenceList;
 use App\Models\InventoryTeam;
 use App\Models\InventoryZone;
 use App\Models\User;
+use App\Models\VehicleRemark;
 use App\Models\Vehicle;
 use App\Services\Access\Permissions;
 use App\Services\Access\Settings;
@@ -507,6 +508,22 @@ class CampaignController extends Controller
         ];
     }
 
+    /** Remarques sur l'état des véhicules notées pendant le comptage (pare-brise cassé, pneu crevé…). */
+    public function remarks(Request $request, int $id)
+    {
+        $c = $this->find($id);
+        $f = $request->validate(['tag' => ['nullable', Rule::in(array_keys(VehicleRemark::TAGS))], 'garage_id' => 'nullable|integer']);
+        $list = VehicleRemark::where('campaign_id', $c->id)->with('vehicle', 'user', 'garage', 'location', 'zone')
+            ->when($f['tag'] ?? null, fn ($q, $t) => $q->whereJsonContains('tags', $t))
+            ->when($f['garage_id'] ?? null, fn ($q, $g) => $q->where('garage_id', $g))
+            ->orderByDesc('noted_at')->orderByDesc('id')->get();
+
+        return [
+            'data' => $list->map->toApi()->values(),
+            'tags' => collect(VehicleRemark::TAGS)->map(fn ($l, $k) => ['key' => $k, 'label' => $l])->values(),
+        ];
+    }
+
     public function resolve(Request $request, int $id, int $anomalyId)
     {
         $c = $this->find($id);
@@ -641,6 +658,11 @@ class CampaignController extends Controller
                 $a->resolution ? InventoryAnomaly::OUTCOME_LABELS[$a->resolution->outcome] ?? $a->resolution->outcome : 'À signaler',
                 $a->resolution?->reference, $a->resolution?->comment, $a->resolution?->user?->name, $a->resolution?->updated_at?->format('d/m/Y H:i'),
             ]));
+        $xlsx->sheet('Remarques', ['Date', 'Garage', 'Véhicule', 'Plaque', 'VIN', 'Identifiant lu', 'Problèmes', 'Commentaire', 'Lieu', 'Zone', 'Par', 'Photo'],
+            VehicleRemark::where('campaign_id', $c->id)->with('vehicle', 'user', 'garage', 'location', 'zone')->orderBy('noted_at')->get()->map(fn ($r) => [
+                $r->noted_at?->format('d/m/Y H:i'), $r->garage?->name, $r->vehicle?->label(), $r->vehicle?->plate, $r->vehicle?->vin, $r->identifier,
+                collect($r->tags ?? [])->map(fn ($t) => VehicleRemark::TAGS[$t] ?? $t)->implode(', '), $r->text, $r->location?->name, $r->zone?->name, $r->user?->name, $r->photo_path ? 'oui' : 'non',
+            ]));
         $xlsx->sheet('Lectures', ['Date', 'Identifiant', 'Nature', 'Plaque lue avec', 'Garage', 'Lieu', 'Zone', 'Par', 'Appareil', 'Véhicule', 'Après clôture'],
             $c->reads()->with('user', 'garage', 'location', 'zone', 'vehicle')->orderBy('read_at')->get()->map(fn ($r) => [
                 $r->read_at?->format('d/m/Y H:i:s'), $r->identifier, $r->kind === 'vin' ? 'VIN' : 'Plaque', $r->paired, $r->garage?->name, $r->location?->name, $r->zone?->name,
@@ -664,6 +686,7 @@ class CampaignController extends Controller
             'totals' => $this->service->totals($c),
             'teams' => $c->teams()->with('members')->get(),
             'anomalies' => $c->anomalies()->with('resolution.user', 'vehicle', 'garage')->get(),
+            'remarks' => VehicleRemark::where('campaign_id', $c->id)->with('vehicle', 'user', 'garage')->orderBy('noted_at')->get(),
             'kindLabels' => InventoryAnomaly::KIND_LABELS,
             'outcomeLabels' => InventoryAnomaly::OUTCOME_LABELS,
             'fonts' => resource_path('fonts'),
