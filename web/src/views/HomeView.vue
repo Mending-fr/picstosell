@@ -205,11 +205,9 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
         <span class="kbd-inv" aria-hidden="true">N</span>
       </button>
 
-      <RouterLink v-if="canPlan" :to="openCampaign ? `/inventaires/${openCampaign.id}` : { path: '/inventaires', query: { nouveau: '1' } }" class="ac violet">
-        <span class="ac-n" aria-hidden="true">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="5" width="16" height="16" rx="2" /><path d="M8 3v4M16 3v4M4 10h16M9 15l2 2 4-4" /></svg>
-        </span>
-        <span class="ac-txt"><span class="ac-t">{{ openCampaign ? 'Inventaire complet' : 'Planifier un inventaire complet' }}</span><span class="ac-x">{{ planHint }}</span></span>
+      <RouterLink v-if="canPlan" :to="openCampaign ? `/inventaires/${openCampaign.id}` : { path: '/inventaires', query: { nouveau: '1' } }" class="ac ac-add">
+        <span class="ac-ico" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><rect x="4" y="5" width="16" height="16" rx="2" /><path d="M8 3v4M16 3v4M4 10h16M9 15l2 2 4-4" /></svg></span>
+        <span class="ac-txt"><span class="ac-t big">{{ openCampaign ? 'Inventaire complet' : 'Planifier un inventaire complet' }}</span><span class="ac-x">{{ planHint }}</span></span>
       </RouterLink>
 
       <template v-if="isManager">
@@ -343,7 +341,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .cards.plus {
-  grid-template-columns: 1.25fr repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1.25fr)) repeat(2, minmax(0, 1fr));
 }
 .cards.few.plus {
   grid-template-columns: repeat(3, minmax(0, 1fr));
